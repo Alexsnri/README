@@ -4,7 +4,9 @@ name: Hydra bot
 
 on:
   schedule:
-    - cron: "15 6 * * *"   # todos los días 06:15 UTC (00:15 en Ciudad de México)
+    # cada 2 horas: GitHub retrasa los cron varias horas, y el bot procesa cada vela diaria una sola vez,
+    # así que actúa en la primera corrida después del cierre diario (00:00 UTC) y las demás no hacen nada
+    - cron: "17 */2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -25,19 +27,24 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Instalar dependencias
-        run: pip install --quiet pandas numpy requests
+        run: pip install --quiet -r trading-bot/capital/requirements.txt
 
       - name: Cargar estado anterior
         run: |
           mkdir -p state
-          if git fetch --quiet origin hydra-state 2>/dev/null; then
+          # si la rama del estado existe, cargarla es obligatorio: arrancar sin estado duplicaría posiciones
+          if git ls-remote --exit-code --heads origin hydra-state >/dev/null; then
+            git fetch --quiet origin hydra-state
             git archive FETCH_HEAD | tar -x -C state
+            test -f state/state.json
           fi
 
       - name: Operar

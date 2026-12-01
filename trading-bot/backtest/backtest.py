@@ -98,8 +98,18 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
       partial_R     al ir X R a favor, cierra la mitad y deja correr el resto
       pyramid       (cada_ATR, max_unidades): agrega unidades a las ganadoras como las Tortugas / Livermore
       rs_filter     sólo compra lo más fuerte y vende lo más débil del universo (fuerza relativa, Antonacci)
+      theme_cap     tope de riesgo inicial abierto por tema: dólar arriba / dólar abajo / riesgo (índices y petróleo)
+      fin_rate      costo de financiamiento nocturno (swap) como fracción anual del nocional, por día calendario
     """
-    o = dict(heat_current=False, breakeven_R=None, partial_R=None, pyramid=None, rs_filter=False)
+    o = dict(heat_current=False, breakeven_R=None, partial_R=None, pyramid=None, rs_filter=False, theme_cap=None, fin_rate=0.0)
+    usd_base = {"USDJPYX", "USDCADX"}
+
+    def theme(sym, d):
+        if UNIVERSE[sym][1] in ("index", "energy"):
+            return "riesgo"
+        up = (d == 1) if sym in usd_base else (d == -1)
+        return "usd_up" if up else "usd_down"
+    prev_t = None
     o.update(opts or {})
     dates = sorted(set().union(*[d.index for d in data.values()]))
     rank = {}
@@ -112,6 +122,12 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
     learner = Learner()
     curve, trades = [], []
     for t in dates:
+        # 0) financiamiento nocturno de las posiciones abiertas
+        if o["fin_rate"] and prev_t is not None:
+            for p in pos.values():
+                fin = o["fin_rate"] / 365.0 * (t - prev_t).days * p["size"] * p["last"]
+                eq -= fin; p["realized"] -= fin
+        prev_t = t
         # 1) gestionar posiciones abiertas con la vela de hoy
         for key in list(pos):
             sym, st = key
@@ -168,6 +184,9 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                 return max(0.0, p["dir"] * (p["entry"] - p["stop"])) * p["size"]
             return p["risk_usd"]
         heat = sum(open_risk(p) for p in pos.values()) / max(mtm, 1)
+        th_heat = {}
+        for (sy, _s), p in pos.items():
+            th = theme(sy, p["dir"]); th_heat[th] = th_heat.get(th, 0.0) + open_risk(p) / max(mtm, 1)
         brake = 0.5 if dd > dd_brake else 1.0   # freno de drawdown: mitad de riesgo
         # pirámide: agregar a las ganadoras de tendencia
         if o["pyramid"]:
@@ -179,12 +198,15 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                 k = 2.5 if st != "tsmom" else 3.0
                 add_risk = mtm * risk * (learner.mult((sym, st)) if learn else 1.0) * brake
                 if heat + add_risk / mtm > max_heat: continue
+                th = theme(sym, p["dir"])
+                if o["theme_cap"] and th_heat.get(th, 0) + add_risk / mtm > o["theme_cap"]: continue
                 add = add_risk / (k * r.atr)
                 p["entry"] = (p["entry"] * p["size"] + r.c * add) / (p["size"] + add)
                 p["size"] += add; p["risk_usd"] += add_risk; p["units"] += 1; p["last_add"] = r.c
                 ns = r.c - p["dir"] * k * r.atr
                 p["stop"] = max(p["stop"], ns) if p["dir"] == 1 else min(p["stop"], ns)
                 heat += add_risk / mtm
+                th_heat[th] = th_heat.get(th, 0) + add_risk / mtm
         for sym in data:
             r = rows[sym].get(t)
             if r is None or any(math.isnan(v) for v in r): continue
@@ -203,6 +225,8 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                 m = learner.mult(key) if learn else 1.0
                 risk_usd = mtm * risk * m * brake
                 if heat + risk_usd / mtm > max_heat: continue
+                th = theme(sym, d)
+                if o["theme_cap"] and th_heat.get(th, 0) + risk_usd / mtm > o["theme_cap"]: continue
                 size = risk_usd / dist
                 # límite de apalancamiento nocional 10x por posición
                 size = min(size, mtm * lev / r.c / max(1, len(data) / 4))
@@ -212,6 +236,7 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                                 entry_date=t, bars=0, cost=cst, last=entry, dist0=dist, atr0=r.atr,
                                 realized=0.0, units=1, last_add=entry)
                 heat += risk_usd / mtm
+                th_heat[th] = th_heat.get(th, 0) + risk_usd / mtm
     s = pd.Series(dict(curve))
     return s, pd.DataFrame(trades)
 

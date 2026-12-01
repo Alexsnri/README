@@ -77,6 +77,35 @@ La pirámide ganó en todo y en ambas mitades de la historia (30.7% y 47.4% anua
 misma caída máxima (−59%) y mejor Sharpe (0.75 contra 0.66). Con ella, la mediana a $1M pasa de 17 a 14 años.
 El modo Turbo del bot de Capital.com ya la usa.
 
+## Revisión de diciembre 2026 (5 semanas en demo, 4 revisores independientes)
+
+**Error encontrado en el bot real:** sumaba `balance + profitLoss`, pero en Capital.com `balance` ya incluye la
+ganancia abierta. Lo abierto se contaba dos veces: el bot reportaba $8,979 (+79.6%) cuando el capital real era
+de unos $6,650 (+33%). Se comprobó reconstruyendo la cuenta día por día con precios de mercado: el capital
+reportado seguía "efectivo + 2.04 × ganancia abierta". Por eso el bot arriesgó de más (~3.9% por unidad en vez de
+3%) y las caídas se veían del doble. Corregido; el historial se recalculó con una estimación.
+
+**Tope de riesgo por tema (adoptado):** las posiciones que ganan si el dólar sube (vender EUR, GBP, AUD, oro,
+plata, BTC; comprar USDJPY o USDCAD) cuentan como una sola apuesta, con tope de 15% de riesgo inicial; lo mismo
+para "dólar abajo" y para "riesgo" (índices y petróleo). 15 arranques (cada año de 2006 a 2020):
+
+| Financiamiento (swap) | Sin tope | Tope 15% por tema | Arranques en que mejora (rend. / caída / Sharpe) |
+|---|---|---|---|
+| 0% | 41.9% anual, caída −58%, Sharpe 0.77 | 56.4% anual, caída −56%, Sharpe 0.90 | 15 / 12 / 15 de 15 |
+| 3% anual del nocional | 18.4% anual, caída −66%, Sharpe 0.50 | 28.4% anual, caída −62%, Sharpe 0.63 | 15 / 15 / 15 de 15 |
+
+**Costos de financiamiento:** el backtest original no los incluía. Con 2-6% anual del nocional, el rendimiento
+anual mediano baja de ~45% a entre 6% y 27%. El bot ahora guarda el efectivo diario para medir el costo real.
+
+**Robustez del bot (corregido):** guarda el estado tras cada orden, recupera órdenes que quedaron sin registrar si
+una corrida se cae, se niega a reiniciar si no puede cargar su estado, procesa cada vela diaria una sola vez (corre
+cada 2 horas por los retrasos de GitHub), une la vela corta del domingo con la del lunes como en los datos del
+backtest, hace todas las salidas antes que las pirámides y las entradas, cierra a mercado si el stop nuevo ya quedó
+atrás del precio, y fija las versiones de las librerías.
+
+**Pendiente:** registrar el precio real de cierre cuando salta un stop (hoy se anota el nivel del stop) y los swaps
+por posición; requiere verificar los campos de `/history/transactions` con la cuenta.
+
 ## Conclusión
 
 - El sistema tiene ventaja real y consistente: es rentable en 21 años y en ambas mitades del periodo.

@@ -27,6 +27,17 @@ MODES = {"conservador": (0.5, 6, 25, 10, False), "normal": (1, 10, 35, 20, False
          "reto": (3, 20, 60, 30, False), "turbo": (3, 25, 85, 40, True)}
 # pirámide de las Tortugas: sumar una unidad a una ganadora de tendencia cada 2 ATR a favor, hasta 3 unidades
 PYR_STEP, PYR_MAX = 2.0, 3
+# tope de riesgo inicial abierto por tema (todas las posiciones que ganan si el dólar sube cuentan como una sola apuesta)
+THEME_CAP_PCT = 15
+USD_BASE = {"USDJPY", "USDCAD"}
+
+
+def theme(name, d):
+    cls = next(c for n, _, c in MARKETS if n == name)
+    if cls in ("index", "energy"):
+        return "riesgo"
+    up = (d == 1) if name in USD_BASE else (d == -1)
+    return "dólar arriba" if up else "dólar abajo"
 # (nombre, epic en Capital.com, clase)
 MARKETS = [
     ("EURUSD", "EURUSD", "fx"), ("GBPUSD", "GBPUSD", "fx"), ("USDJPY", "USDJPY", "fx"),
@@ -63,8 +74,16 @@ class Capital:
         self.s.headers.update({"CST": r.headers["CST"], "X-SECURITY-TOKEN": r.headers["X-SECURITY-TOKEN"]})
 
     def req(self, method, path, **kw):
-        for _ in range(4):
-            r = self.s.request(method, self.base + path, timeout=30, **kw)
+        import requests
+        r = None
+        for attempt in range(4):
+            try:
+                r = self.s.request(method, self.base + path, timeout=30, **kw)
+            except requests.RequestException as e:
+                if attempt == 3:
+                    raise ApiError(f"{method} {path}: error de red {e}")
+                time.sleep(2)
+                continue
             if r.status_code != 429:
                 break
             time.sleep(2)
@@ -98,7 +117,10 @@ class State:
         self.d.setdefault("history", [])     # [fecha, capital]
 
     def save(self):
-        json.dump(self.d, open(self.path, "w"), indent=1)
+        tmp = self.path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.d, f, indent=1)
+        os.replace(tmp, self.path)
 
     def mult(self, arm):
         rs = (SEED.get(arm, []) + [r for a, r in self.d["learning"] if a == arm])[-LEARN_WINDOW:]
@@ -117,7 +139,7 @@ class State:
 
 
 # ---------------------------------------------------------------- mercado
-def daily_bars(api, epic, now):
+def daily_bars(api, epic, now, cls="fx"):
     js = api.req("GET", f"/prices/{epic}", params={"resolution": "DAY", "max": 1000})
     rows = []
     for p in js.get("prices", []):
@@ -126,9 +148,14 @@ def daily_bars(api, epic, now):
         mid = lambda k: (p[k]["bid"] + p[k]["ask"]) / 2 if p[k].get("ask") is not None else p[k]["bid"]
         rows.append((ts, mid("openPrice"), mid("highPrice"), mid("lowPrice"), mid("closePrice")))
     df = pd.DataFrame(rows, columns=["t", "o", "h", "l", "c"]).set_index("t").sort_index()
-    # sólo velas cerradas: la vela en curso abrió hace menos de 20 horas
-    df = df[df.index <= now - timedelta(hours=20)]
-    return df
+    df.index = df.index.normalize()
+    if cls != "crypto":
+        # la vela corta del domingo (y cualquier dato de sábado) se une a la del lunes, como en los datos del backtest
+        wd = df.index.weekday
+        df.index = df.index + pd.to_timedelta(((7 - wd) % 7) * (wd >= 5), unit="D")
+        df = df.groupby(level=0).agg({"o": "first", "h": "max", "l": "min", "c": "last"})
+    # sólo velas cerradas: las de días anteriores a hoy (UTC)
+    return df[df.index < now.normalize()]
 
 
 class Info:
@@ -185,6 +212,9 @@ def run():
     log(f"Hydra en Capital.com ({'DEMO' if demo else 'REAL'}), modo {mode}{' [simulación]' if dry else ''}")
 
     # primera vez: cobertura activada y, en demo, saldo igual al capital del reto
+    if not st.d.get("initialized") and api.req("GET", "/positions").get("positions"):
+        sys.exit("El estado está vacío pero la cuenta tiene posiciones abiertas: no se reinicia nada. "
+                 "Revisa que la rama hydra-state se haya cargado.")
     if not st.d.get("initialized"):
         try:
             if not dry:
@@ -206,7 +236,9 @@ def run():
 
     fx = fx_converter(api)
     acc = account(api)
-    equity = acc["balance"] + acc["profitLoss"]
+    equity = acc["balance"]
+    if not st.d.get("equity_v2"):
+        fix_history(st, equity)
     st.d["peak"] = max(st.d["peak"], equity)
     dd = 1 - equity / st.d["peak"] if st.d["peak"] else 0
     paused = dd * 100 >= kill_pct
@@ -219,11 +251,28 @@ def run():
         if deal_id not in live:
             pnl = t["dir"] * (t["stop"] - t["entry"]) * t["size"] * t["vpp"]
             record_close(st, deal_id, t, t["stop"], pnl, "stop")
+    # posiciones en la cuenta que el bot no tiene registradas (p. ej. si una corrida falló a la mitad)
+    pend = st.d.pop("pending", None)
+    if pend:
+        for i, p in live.items():
+            pp = p["position"]
+            if i not in st.d["positions"] and p.get("market", {}).get("epic") == pend["epic"] and abs(pp["size"] - pend["size"]) < 1e-9:
+                st.d["positions"][i] = {**pend, "entry": pp["level"], "group": pend["group"] or i}
+                log(f"Recuperada la orden {pend['name']} {pend['strat']} que quedó sin registrar en la corrida anterior")
+                break
+        st.save()
+    epics = {e for _, e, _ in MARKETS}
+    st.d["untracked"] = [f"{p['market']['epic']} {p['position']['direction']} {p['position']['size']} ({i})"
+                         for i, p in live.items() if i not in st.d["positions"] and p.get("market", {}).get("epic") in epics]
+    for u in st.d["untracked"]:
+        log("AVISO: posición en la cuenta que el bot no tiene registrada:", u)
 
-    n_mk = len(MARKETS)
+    # 2) datos de cada mercado; cada vela diaria se procesa una sola vez
+    last_bar = st.d.setdefault("last_bar", {})
+    todo = []
     for name, epic, cls in MARKETS:
         try:
-            df = daily_bars(api, epic, now)
+            df = daily_bars(api, epic, now, cls)
             if len(df) < 300:
                 log(f"{name}: pocos datos ({len(df)} velas), se omite")
                 continue
@@ -232,87 +281,128 @@ def run():
         except (ApiError, KeyError) as e:
             log(f"{name}: no disponible ({e})")
             continue
-        tradeable = info.status == "TRADEABLE"
+        bar = str(df.index[-1].date())
+        if info.status != "TRADEABLE" or last_bar.get(epic) == bar:
+            continue    # mercado cerrado (se procesa al abrir) o vela ya procesada
+        todo.append(dict(name=name, epic=epic, cls=cls, df=df, r=r, info=info, bar=bar))
+    ctx = dict(api=api, st=st, equity=equity, risk_pct=risk_pct, heat_pct=heat_pct, lev=lev,
+               brake=brake, n_mk=len(MARKETS), dry=dry)
 
-        # 2) gestionar posiciones abiertas de este mercado
-        for deal_id, t in list(st.d["positions"].items()):
-            if t["epic"] != epic or not tradeable:
-                continue
-            t.setdefault("group", deal_id)
-            t.setdefault("atr0", float(r.atr))
-            t.setdefault("last_add", t["entry"])
-            code, d = t["strat"], t["dir"]
-            close = False
-            if code == "D":
-                close = (d == 1 and r.c < r.ex_lo) or (d == -1 and r.c > r.ex_hi)
-            elif code == "T":
-                close = (d == 1 and r.mom <= 0) or (d == -1 and r.mom >= 0)
-            else:
-                held = int((df.index > pd.Timestamp(t["opened"])).sum())
-                close = r.c > r.sma5 or held >= 10
-            if close:
-                if dry:
-                    log(f"[sim] cerraría {name} {code}")
-                    continue
-                try:
-                    c = api.confirm(api.req("DELETE", f"/positions/{deal_id}")["dealReference"])
-                    px = c.get("level") or (info.bid if d == 1 else info.offer)
-                    record_close(st, deal_id, t, px, d * (px - t["entry"]) * t["size"] * t["vpp"], "salida de la estrategia")
-                except ApiError as e:
-                    log(f"{name}: no pude cerrar {deal_id}: {e}")
-                continue
-            k = STRATS[code][2]
-            if k > 0:
-                nsl = round(r.c - d * k * r.atr, info.decimals)
-                if (d == 1 and nsl > t["stop"]) or (d == -1 and nsl < t["stop"]):
-                    if not dry:
-                        try:
-                            api.req("PUT", f"/positions/{deal_id}", json={"stopLevel": nsl})
-                            t["stop"] = nsl
-                            log(f"{name} {code}: stop movido a {nsl}")
-                        except ApiError as e:
-                            log(f"{name}: no pude mover stop: {e}")
-
-        if paused or not tradeable:
-            continue
-        ctx = dict(api=api, st=st, info=info, r=r, df=df, name=name, epic=epic, equity=equity,
-                   risk_pct=risk_pct, heat_pct=heat_pct, lev=lev, brake=brake, n_mk=n_mk, dry=dry)
-
-        # 3) pirámide: sumar a las ganadoras de tendencia (Tortugas / Livermore)
+    # 3) primero todas las salidas y stops, luego pirámides y al final entradas (mismo orden que el backtest)
+    for m in todo:
+        manage_positions(ctx, m)
+    if not paused:
         if pyramid:
-            for code in ("D", "T"):
-                group = [t for t in st.d["positions"].values() if t["epic"] == epic and t["strat"] == code]
-                if not group or len(group) >= PYR_MAX:
+            for m in todo:
+                r = m["r"]
+                for code in ("D", "T"):
+                    group = [t for t in st.d["positions"].values() if t["epic"] == m["epic"] and t["strat"] == code]
+                    if not group:
+                        continue
+                    units = max(t.get("unit") or 1 for t in group)
+                    first = group[0]
+                    d = first["dir"]
+                    if units >= PYR_MAX or d * (r.c - first["last_add"]) < PYR_STEP * first["atr0"]:
+                        continue
+                    if open_position({**ctx, **m}, code, d, group=first["group"], unit=units + 1):
+                        for t in group:
+                            t["last_add"] = float(r.c)
+                        st.save()
+        for m in todo:
+            for code, (fn, _, _) in STRATS.items():
+                if any(t["epic"] == m["epic"] and t["strat"] == code for t in st.d["positions"].values()):
                     continue
-                first = group[0]
-                d = first["dir"]
-                if d * (r.c - first["last_add"]) < PYR_STEP * first["atr0"]:
-                    continue
-                if open_position(ctx, code, d, group=first["group"], unit=len(group) + 1):
-                    for t in group:
-                        t["last_add"] = float(r.c)
-
-        # 4) entradas nuevas
-        for code, (fn, _, _) in STRATS.items():
-            if any(t["epic"] == epic and t["strat"] == code for t in st.d["positions"].values()):
-                continue
-            sig = fn(r, cls)
-            if sig:
-                open_position(ctx, code, sig[0])
+                sig = fn(m["r"], m["cls"])
+                if sig:
+                    open_position({**ctx, **m}, code, sig[0])
+    if not dry:
+        for m in todo:
+            last_bar[m["epic"]] = m["bar"]
 
     acc = account(api)
-    equity = acc["balance"] + acc["profitLoss"]
+    equity = acc["balance"]
     st.d["peak"] = max(st.d["peak"], equity)
-    st.d["history"].append([now.strftime("%Y-%m-%d"), round(equity, 2)])
+    # capital, y efectivo sin la ganancia abierta: la diferencia contra el diario de trades son los swaps y comisiones
+    row = [now.strftime("%Y-%m-%d"), round(equity, 2), round(equity - acc.get("profitLoss", 0), 2)]
+    if st.d["history"] and st.d["history"][-1][0] == row[0]:
+        st.d["history"][-1] = row      # corre varias veces al día: un registro por día
+    else:
+        st.d["history"].append(row)
     st.save()
     write_status(st, equity, goal, mode, demo, paused)
     log(f"Listo. Capital {equity:,.2f}, {len(st.d['positions'])} posiciones abiertas.")
 
 
 def account(api):
+    """Saldos de la cuenta. En Capital.com "balance" YA incluye la ganancia abierta (profitLoss),
+    así que el capital es "balance" a secas; sumarle profitLoss contaría lo abierto dos veces."""
     accs = api.req("GET", "/accounts")["accounts"]
     a = next((x for x in accs if x.get("preferred")), accs[0])
     return a["balance"]
+
+
+def fix_history(st, equity):
+    """Hasta dic-2026 el bot reportaba balance + profitLoss (lo abierto contado dos veces). Corrige el
+    historial con una estimación: capital real ~ (reportado + efectivo) / 2, con efectivo = inicio +
+    trades cerrados (sin swaps, que no se registraban), y reinicia el máximo con los valores corregidos."""
+    start = st.d.get("start", 5000)
+    closed = []
+    p = os.path.join(st.folder, "journal.csv")
+    if os.path.exists(p):
+        closed = [(r[0], float(r[7])) for r in list(csv.reader(open(p)))[1:]]
+    fixed = []
+    for row in st.d["history"]:
+        cash = start + sum(pnl for day, pnl in closed if day <= row[0])
+        fixed.append([row[0], round((row[1] + cash) / 2, 2)])
+    st.d["history"] = fixed
+    st.d["peak"] = max([equity] + [v for _, v in fixed])
+    st.d["equity_v2"] = True
+    log(f"Capital corregido: el historial contaba la ganancia abierta dos veces. Máximo corregido {st.d['peak']:,.2f}")
+
+
+def manage_positions(ctx, m):
+    """Salidas de la estrategia y trailing stops de las posiciones de un mercado."""
+    api, st, dry = ctx["api"], ctx["st"], ctx["dry"]
+    r, df, info, name = m["r"], m["df"], m["info"], m["name"]
+    for deal_id, t in list(st.d["positions"].items()):
+        if t["epic"] != m["epic"]:
+            continue
+        t.setdefault("group", deal_id)
+        t.setdefault("atr0", float(r.atr))
+        t.setdefault("last_add", t["entry"])
+        code, d = t["strat"], t["dir"]
+        if code == "D":
+            close = (d == 1 and r.c < r.ex_lo) or (d == -1 and r.c > r.ex_hi)
+        elif code == "T":
+            close = (d == 1 and r.mom <= 0) or (d == -1 and r.mom >= 0)
+        else:
+            held = int((df.index > pd.Timestamp(t["opened"])).sum())
+            close = r.c > r.sma5 or held >= 10
+        why = "salida de la estrategia"
+        k = STRATS[code][2]
+        nsl = round(r.c - d * k * r.atr, info.decimals) if k > 0 else None
+        # el stop nuevo ya quedó atrás del precio actual: en el backtest eso es salir en el stop
+        if nsl is not None and ((d == 1 and nsl >= info.bid) or (d == -1 and nsl <= info.offer)):
+            close, why = True, "stop rebasado"
+        if close:
+            if dry:
+                log(f"[sim] cerraría {name} {code} ({why})")
+                continue
+            try:
+                c = api.confirm(api.req("DELETE", f"/positions/{deal_id}")["dealReference"])
+                px = c.get("level") or (info.bid if d == 1 else info.offer)
+                record_close(st, deal_id, t, px, d * (px - t["entry"]) * t["size"] * t["vpp"], why)
+            except ApiError as e:
+                log(f"{name}: no pude cerrar {deal_id}: {e}")
+            continue
+        if nsl is not None and ((d == 1 and nsl > t["stop"]) or (d == -1 and nsl < t["stop"])) and not dry:
+            try:
+                api.req("PUT", f"/positions/{deal_id}", json={"stopLevel": nsl})
+                t["stop"] = nsl
+                st.save()
+                log(f"{name} {code}: stop movido a {nsl}")
+            except ApiError as e:
+                log(f"{name}: no pude mover stop: {e}")
 
 
 def open_position(ctx, code, d, group=None, unit=1):
@@ -324,6 +414,11 @@ def open_position(ctx, code, d, group=None, unit=1):
     what = f"{name} {code}" + (f" pirámide unidad {unit}" if unit > 1 else "")
     if open_risk(st) + risk_usd > equity * ctx["heat_pct"] / 100:
         log(f"{what}: señal ignorada, riesgo abierto al límite")
+        return False
+    th = theme(name, d)
+    th_risk = sum(t["risk"] for t in st.d["positions"].values() if theme(t["name"], t["dir"]) == th)
+    if th_risk + risk_usd > equity * THEME_CAP_PCT / 100:
+        log(f"{what}: señal ignorada, el tema '{th}' ya tiene {th_risk / equity * 100:.0f}% de riesgo (tope {THEME_CAP_PCT}%)")
         return False
     price = info.offer if d == 1 else info.bid
     dist = STRATS[code][1] * r.atr
@@ -342,19 +437,34 @@ def open_position(ctx, code, d, group=None, unit=1):
     if ctx["dry"]:
         log("[sim]", txt)
         return False
+    record = dict(epic=ctx["epic"], name=name, strat=code, dir=d, entry=price, stop=stop, size=size, vpp=info.vpp,
+                  risk=real_risk, opened=str(ctx["df"].index[-1].date()), group=group, unit=unit,
+                  atr0=float(r.atr), last_add=float(r.c))
+    # se anota antes de enviar: si la corrida se cae después de ejecutarse la orden, la siguiente la reconoce
+    st.d["pending"] = record
+    st.save()
     try:
         ref = api.req("POST", "/positions", json={"epic": ctx["epic"], "direction": "BUY" if d == 1 else "SELL",
                                                   "size": size, "stopLevel": stop})["dealReference"]
         c = api.confirm(ref)
-        if c.get("dealStatus") != "ACCEPTED":
+        deal_id, entry = None, None
+        if c.get("dealStatus") == "ACCEPTED":
+            deal_id = (c.get("affectedDeals") or [{}])[0].get("dealId") or c.get("dealId")
+            entry = c.get("level") or price
+        elif not c:
+            # sin confirmación: la orden pudo haberse ejecutado; se busca en la cuenta antes de darla por perdida
+            for p in api.req("GET", "/positions").get("positions", []):
+                pp = p["position"]
+                if p["market"]["epic"] == ctx["epic"] and pp["dealId"] not in st.d["positions"] and abs(pp["size"] - size) < 1e-9:
+                    deal_id, entry = pp["dealId"], pp["level"]
+        if not deal_id:
+            st.d.pop("pending", None)
+            st.save()
             log(f"{what}: orden rechazada {c.get('reason') or c}")
             return False
-        deal_id = (c.get("affectedDeals") or [{}])[0].get("dealId") or c.get("dealId")
-        entry = c.get("level") or price
-        st.d["positions"][deal_id] = dict(epic=ctx["epic"], name=name, strat=code, dir=d, entry=entry,
-                                          stop=stop, size=size, vpp=info.vpp, risk=real_risk,
-                                          opened=str(ctx["df"].index[-1].date()), group=group or deal_id,
-                                          unit=unit, atr0=float(r.atr), last_add=float(r.c))
+        st.d["positions"][deal_id] = {**record, "entry": entry, "group": group or deal_id}
+        st.d.pop("pending", None)
+        st.save()
         log("Abierta:", txt)
         return True
     except ApiError as e:
@@ -372,6 +482,7 @@ def record_close(st, deal_id, t, px, pnl, why):
     st.journal([datetime.now(timezone.utc).strftime("%Y-%m-%d"), t["name"], t["strat"],
                 "compra" if t["dir"] == 1 else "venta", t["entry"], px, t["size"], round(pnl, 2), round(R, 2), why])
     del st.d["positions"][deal_id]
+    st.save()
     # el aprendizaje cuenta la pirámide completa como un solo trade, igual que el backtest
     group = t.get("group", deal_id)
     g = st.d.setdefault("groups", {}).setdefault(group, {"pnl": 0.0, "risk": 0.0})
@@ -384,7 +495,14 @@ def record_close(st, deal_id, t, px, pnl, why):
     gR = g["pnl"] / g["risk"] if g["risk"] else 0
     arm = f"{t['name']}_{t['strat']}"
     st.d["learning"].append([arm, round(gR, 4)])
+    st.save()
     log(f"Cerrada {t['name']} {t['strat']}: {g['pnl']:+,.2f} USD ({gR:+.2f}R, {why}). Nuevo multiplicador x{st.mult(arm):.2f}")
+
+
+def stop_floor(st, equity):
+    """Capital si todos los stops se ejecutaran ahora (sin deslizamiento): efectivo + lo que asegura cada stop."""
+    cash = st.d["history"][-1][2] if st.d["history"] and len(st.d["history"][-1]) > 2 else equity
+    return cash + sum(t["dir"] * (t["stop"] - t["entry"]) * t["size"] * t["vpp"] for t in st.d["positions"].values())
 
 
 def write_status(st, equity, goal, mode, demo, paused):
@@ -399,6 +517,14 @@ def write_status(st, equity, goal, mode, demo, paused):
          "## Posiciones abiertas", "", "| Mercado | Estrategia | Dirección | Entrada | Stop | Tamaño |", "|---|---|---|---|---|---|"]
     for t in st.d["positions"].values():
         L.append(f"| {t['name']} | {names[t['strat']]} | {'compra' if t['dir'] == 1 else 'venta'} | {t['entry']} | {t['stop']} | {t['size']} |")
+    themes = {}
+    for t in st.d["positions"].values():
+        th = theme(t["name"], t["dir"]); themes[th] = themes.get(th, 0) + t["risk"]
+    L += ["", "## Riesgo", "",
+          f"- Riesgo por tema (tope {THEME_CAP_PCT}% cada uno): " + (", ".join(f"{k} {v / equity * 100:.0f}%" for k, v in themes.items()) or "ninguno"),
+          f"- Si saltaran todos los stops hoy, el capital quedaría en unos ${stop_floor(st, equity):,.0f}"]
+    if st.d.get("untracked"):
+        L += ["", "## AVISO: posiciones en la cuenta que el bot no tiene registradas", ""] + [f"- {u}" for u in st.d["untracked"]]
     L += ["", "## Lo que sabe (multiplicador de riesgo por estrategia y mercado)", "",
           "Arranca con lo aprendido en 20 años de historia y cada trade real lo va ajustando. "
           "Más de 1.00 = le está yendo bien y le asigna más riesgo; menos de 1.00 = le asigna menos.", "",
