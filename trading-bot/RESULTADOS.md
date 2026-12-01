@@ -103,6 +103,23 @@ cada 2 horas por los retrasos de GitHub), une la vela corta del domingo con la d
 backtest, hace todas las salidas antes que las pirámides y las entradas, cierra a mercado si el stop nuevo ya quedó
 atrás del precio, y fija las versiones de las librerías.
 
+**Más rápido: riesgo total de 25% a 35% (adoptado).** Con el tope de 15% por tema, el riesgo extra sólo puede ir a
+apuestas distintas (otro tema), no a más de lo mismo. Mismos 15 arranques, 3% por unidad:
+
+| Riesgo total | Rend. anual mediano (sin swap / swap 3%) | Peor arranque (sin / 3%) | Caída máx. mediana (sin / 3%) | Más rápido que 25% |
+|---|---|---|---|---|
+| 25% | 56.4% / 28.4% | 40.0% / 14.6% | −56% / −62% | — |
+| 30% | 61.5% / 34.2% | 41.5% / 12.0% | −60% / −65% | 14 y 11 de 15 |
+| **35%** | **60.8% / 34.7%** | **50.3% / 13.0%** | **−60% / −65%** | **15 y 12 de 15** |
+| 40% | 61.4% / 32.4% | 44.1% / 11.7% | −60% / −65% | 12 y 13 de 15 |
+| 45% | 63.1% / 34.7% | 36.9% / 9.3% | −59% / −64% | 13 y 12 de 15 |
+
+Subir el riesgo por operación (4% o 5%) no aceleró y sí hundió más las caídas (−72% a −82%). El precio de ir más
+rápido: unos 3 puntos más de caída típica.
+
+**Resultado propio del bot:** el resumen separa lo que gana o pierde el bot de las operaciones manuales y los cobros
+del bróker (que sí afectan el capital de la cuenta y, por lo tanto, el tamaño de las operaciones del bot).
+
 **Pendiente:** registrar el precio real de cierre cuando salta un stop (hoy se anota el nivel del stop) y los swaps
 por posición; requiere verificar los campos de `/history/transactions` con la cuenta.
 

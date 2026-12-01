@@ -24,7 +24,7 @@ from backtest import indicators, s_donchian, s_tsmom, s_meanrev  # noqa: E402
 
 # modo -> (% riesgo por unidad, % riesgo abierto máx., % drawdown que pausa, apalancamiento nocional, pirámide)
 MODES = {"conservador": (0.5, 6, 25, 10, False), "normal": (1, 10, 35, 20, False),
-         "reto": (3, 20, 60, 30, False), "turbo": (3, 25, 85, 40, True)}
+         "reto": (3, 20, 60, 30, False), "turbo": (3, 35, 85, 40, True)}
 # pirámide de las Tortugas: sumar una unidad a una ganadora de tendencia cada 2 ATR a favor, hasta 3 unidades
 PYR_STEP, PYR_MAX = 2.0, 3
 # tope de riesgo inicial abierto por tema (todas las posiciones que ganan si el dólar sube cuentan como una sola apuesta)
@@ -261,11 +261,10 @@ def run():
                 log(f"Recuperada la orden {pend['name']} {pend['strat']} que quedó sin registrar en la corrida anterior")
                 break
         st.save()
-    epics = {e for _, e, _ in MARKETS}
-    st.d["untracked"] = [f"{p['market']['epic']} {p['position']['direction']} {p['position']['size']} ({i})"
-                         for i, p in live.items() if i not in st.d["positions"] and p.get("market", {}).get("epic") in epics]
+    st.d["untracked"] = [f"{p.get('market', {}).get('epic')} {p['position']['direction']} {p['position']['size']}"
+                         for i, p in live.items() if i not in st.d["positions"]]
     for u in st.d["untracked"]:
-        log("AVISO: posición en la cuenta que el bot no tiene registrada:", u)
+        log("Posición que no abrió el bot (manual o sin registrar):", u)
 
     # 2) datos de cada mercado; cada vela diaria se procesa una sola vez
     last_bar = st.d.setdefault("last_bar", {})
@@ -321,6 +320,14 @@ def run():
 
     acc = account(api)
     equity = acc["balance"]
+    # resultado propio del bot: inicio + sus trades cerrados + lo que llevan sus posiciones abiertas.
+    # Lo demás (operaciones manuales, financiamiento y comisiones) queda aparte en el resumen.
+    try:
+        bot_upl = sum(p["position"].get("upl", 0) for p in api.req("GET", "/positions").get("positions", [])
+                      if p["position"]["dealId"] in st.d["positions"])
+        st.d["bot_capital"] = round(st.d.get("start", 5000) + realized(st) + bot_upl, 2)
+    except ApiError as e:
+        log("Aviso: no pude calcular el resultado propio del bot:", e)
     st.d["peak"] = max(st.d["peak"], equity)
     # capital, y efectivo sin la ganancia abierta: la diferencia contra el diario de trades son los swaps y comisiones
     row = [now.strftime("%Y-%m-%d"), round(equity, 2), round(equity - acc.get("profitLoss", 0), 2)]
@@ -499,6 +506,11 @@ def record_close(st, deal_id, t, px, pnl, why):
     log(f"Cerrada {t['name']} {t['strat']}: {g['pnl']:+,.2f} USD ({gR:+.2f}R, {why}). Nuevo multiplicador x{st.mult(arm):.2f}")
 
 
+def realized(st):
+    p = os.path.join(st.folder, "journal.csv")
+    return sum(float(r[7]) for r in list(csv.reader(open(p)))[1:]) if os.path.exists(p) else 0.0
+
+
 def stop_floor(st, equity):
     """Capital si todos los stops se ejecutaran ahora (sin deslizamiento): efectivo + lo que asegura cada stop."""
     cash = st.d["history"][-1][2] if st.d["history"] and len(st.d["history"][-1]) > 2 else equity
@@ -513,7 +525,12 @@ def write_status(st, equity, goal, mode, demo, paused):
     L = [f"# Hydra: estado al {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC", "",
          f"- Cuenta: Capital.com {'DEMO' if demo else 'REAL'} | modo **{mode}** | {'PAUSADO por drawdown' if paused else 'operando'}",
          f"- Capital: **${equity:,.2f}** (inicio ${start:,.0f}, máximo ${st.d['peak']:,.2f}, drawdown {dd*100:.1f}%)",
-         f"- Meta ${goal:,.0f}: progreso {prog:.1f}% (escala logarítmica)", "",
+         f"- Meta ${goal:,.0f}: progreso {prog:.1f}% (escala logarítmica)"]
+    if "bot_capital" in st.d:
+        bc = st.d["bot_capital"]
+        L += [f"- Resultado propio del bot: **${bc - start:+,.2f}** ({(bc / start - 1) * 100:+.1f}%). "
+              f"Operaciones manuales, financiamiento y comisiones: ${equity - bc:+,.2f}"]
+    L += ["",
          "## Posiciones abiertas", "", "| Mercado | Estrategia | Dirección | Entrada | Stop | Tamaño |", "|---|---|---|---|---|---|"]
     for t in st.d["positions"].values():
         L.append(f"| {t['name']} | {names[t['strat']]} | {'compra' if t['dir'] == 1 else 'venta'} | {t['entry']} | {t['stop']} | {t['size']} |")
@@ -524,7 +541,7 @@ def write_status(st, equity, goal, mode, demo, paused):
           f"- Riesgo por tema (tope {THEME_CAP_PCT}% cada uno): " + (", ".join(f"{k} {v / equity * 100:.0f}%" for k, v in themes.items()) or "ninguno"),
           f"- Si saltaran todos los stops hoy, el capital quedaría en unos ${stop_floor(st, equity):,.0f}"]
     if st.d.get("untracked"):
-        L += ["", "## AVISO: posiciones en la cuenta que el bot no tiene registradas", ""] + [f"- {u}" for u in st.d["untracked"]]
+        L += ["", "## Posiciones que no abrió el bot (manuales o sin registrar); el bot no las toca", ""] + [f"- {u}" for u in st.d["untracked"]]
     L += ["", "## Lo que sabe (multiplicador de riesgo por estrategia y mercado)", "",
           "Arranca con lo aprendido en 20 años de historia y cada trade real lo va ajustando. "
           "Más de 1.00 = le está yendo bien y le asigna más riesgo; menos de 1.00 = le asigna menos.", "",
