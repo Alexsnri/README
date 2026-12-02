@@ -7,6 +7,11 @@ on:
     # cada 2 horas: GitHub retrasa los cron varias horas, y el bot procesa cada vela diaria una sola vez,
     # así que actúa en la primera corrida después del cierre diario (00:00 UTC) y las demás no hacen nada
     - cron: "17 */2 * * *"
+    # GitHub a veces se salta corridas programadas: horarios diarios extra, en minutos poco usados, como respaldo
+    - cron: "41 0 * * *"
+    - cron: "43 2 * * *"
+    - cron: "47 5 * * *"
+    - cron: "53 9 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
