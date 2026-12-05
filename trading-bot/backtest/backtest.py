@@ -100,8 +100,12 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
       rs_filter     sólo compra lo más fuerte y vende lo más débil del universo (fuerza relativa, Antonacci)
       theme_cap     tope de riesgo inicial abierto por tema: dólar arriba / dólar abajo / riesgo (índices y petróleo)
       fin_rate      costo de financiamiento nocturno (swap) como fracción anual del nocional, por día calendario
+      tight_trail   (R, k): al ir R a favor, el stop móvil se pega a k ATR en vez de 2.5/3
+      take_R        cierra todo al ir R a favor
+      giveback      (R, f): ya habiendo ido R a favor, cierra si devuelve la fracción f de la mayor ganancia
     """
-    o = dict(heat_current=False, breakeven_R=None, partial_R=None, pyramid=None, rs_filter=False, theme_cap=None, fin_rate=0.0)
+    o = dict(heat_current=False, breakeven_R=None, partial_R=None, pyramid=None, rs_filter=False, theme_cap=None,
+             fin_rate=0.0, tight_trail=None, take_R=None, giveback=None)
     usd_base = {"USDJPYX", "USDCADX"}
 
     def theme(sym, d):
@@ -146,6 +150,16 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                     half = p["size"] / 2
                     gain = p["dir"] * (px - p["entry"]) * half - p["cost"] * px * half
                     eq += gain; p["realized"] += gain; p["size"] -= half; p["partial"] = True
+            if exit_px is None and o["take_R"] and st != "meanrev":
+                tgt = p["entry"] + p["dir"] * o["take_R"] * p["dist0"]
+                if (p["dir"] == 1 and r.h >= tgt) or (p["dir"] == -1 and r.l <= tgt):
+                    exit_px = max(r.o, tgt) if p["dir"] == 1 else min(r.o, tgt)
+            fav = p["dir"] * (r.c - p["entry"])
+            p["peak_fav"] = max(p.get("peak_fav", 0.0), fav)
+            if exit_px is None and o["giveback"] and st != "meanrev":
+                gR, gf = o["giveback"]
+                if p["peak_fav"] >= gR * p["dist0"] and fav <= (1 - gf) * p["peak_fav"]:
+                    exit_px = r.c
             if exit_px is None and o["breakeven_R"] and st != "meanrev":
                 if p["dir"] * (r.c - p["entry"]) >= o["breakeven_R"] * p["dist0"]:
                     p["stop"] = max(p["stop"], p["entry"]) if p["dir"] == 1 else min(p["stop"], p["entry"])
@@ -156,6 +170,8 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                 elif st == "tsmom" and ((p["dir"] == 1 and r.mom <= 0) or (p["dir"] == -1 and r.mom >= 0)): exit_px = r.c
                 else:  # trailing stop por ATR (sólo a favor)
                     k = 2.5 if st != "tsmom" else 3.0
+                    if o["tight_trail"] and fav >= o["tight_trail"][0] * p["dist0"]:
+                        k = min(k, o["tight_trail"][1])
                     if st != "meanrev":
                         if p["dir"] == 1: p["stop"] = max(p["stop"], r.c - k * r.atr)
                         else: p["stop"] = min(p["stop"], r.c + k * r.atr)

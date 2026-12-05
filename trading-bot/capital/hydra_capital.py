@@ -27,6 +27,8 @@ MODES = {"conservador": (0.5, 6, 25, 10, False), "normal": (1, 10, 35, 20, False
          "reto": (3, 20, 60, 30, False), "turbo": (3, 35, 85, 40, True)}
 # pirámide de las Tortugas: sumar una unidad a una ganadora de tendencia cada 2 ATR a favor, hasta 3 unidades
 PYR_STEP, PYR_MAX = 2.0, 3
+# cuando una operación de tendencia ya va 5 veces lo que arriesgó, el stop se pega a 1.5 ATR para no devolver tanto
+TIGHT_R, TIGHT_K = 5.0, 1.5
 # tope de riesgo inicial abierto por tema (todas las posiciones que ganan si el dólar sube cuentan como una sola apuesta)
 THEME_CAP_PCT = 15
 USD_BASE = {"USDJPY", "USDCAD"}
@@ -248,7 +250,18 @@ def run():
     # 1) posiciones que cerró el broker por stop desde la última vez
     live = {p["position"]["dealId"]: p for p in api.req("GET", "/positions").get("positions", [])}
     for deal_id, t in list(st.d["positions"].items()):
-        if deal_id not in live:
+        if deal_id in live:
+            continue
+        # si el precio no ha cruzado el stop, no fue el stop: la cerraron a mano
+        try:
+            snap = api.req("GET", f"/markets/{t['epic']}")["snapshot"]
+            px = snap["bid"] if t["dir"] == 1 else snap["offer"]
+        except (ApiError, KeyError):
+            px = None
+        if px is not None and t["dir"] * (px - t["stop"]) > 0:
+            pnl = t["dir"] * (px - t["entry"]) * t["size"] * t["vpp"]
+            record_close(st, deal_id, t, px, pnl, "cerrada a mano (fuera del bot)", learn=False)
+        else:
             pnl = t["dir"] * (t["stop"] - t["entry"]) * t["size"] * t["vpp"]
             record_close(st, deal_id, t, t["stop"], pnl, "stop")
     # posiciones en la cuenta que el bot no tiene registradas (p. ej. si una corrida falló a la mitad)
@@ -371,12 +384,22 @@ def manage_positions(ctx, m):
     """Salidas de la estrategia y trailing stops de las posiciones de un mercado."""
     api, st, dry = ctx["api"], ctx["st"], ctx["dry"]
     r, df, info, name = m["r"], m["df"], m["info"], m["name"]
-    for deal_id, t in list(st.d["positions"].items()):
-        if t["epic"] != m["epic"]:
-            continue
+    mine = {i: t for i, t in st.d["positions"].items() if t["epic"] == m["epic"]}
+    for deal_id, t in mine.items():
         t.setdefault("group", deal_id)
         t.setdefault("atr0", float(r.atr))
         t.setdefault("last_add", t["entry"])
+    # ganancia de cada pirámide medida como en el backtest: precio promedio contra la distancia del stop inicial
+    tight = set()
+    for g in {t["group"] for t in mine.values()}:
+        units = [t for t in mine.values() if t["group"] == g]
+        first = min(units, key=lambda t: t.get("unit") or 1)
+        avg = sum(t["entry"] * t["size"] for t in units) / sum(t["size"] for t in units)
+        if first["strat"] != "M" and first["dir"] * (r.c - avg) >= TIGHT_R * STRATS[first["strat"]][1] * first["atr0"]:
+            tight.add(g)
+    for deal_id, t in list(mine.items()):
+        if deal_id not in st.d["positions"]:
+            continue
         code, d = t["strat"], t["dir"]
         if code == "D":
             close = (d == 1 and r.c < r.ex_lo) or (d == -1 and r.c > r.ex_hi)
@@ -387,6 +410,8 @@ def manage_positions(ctx, m):
             close = r.c > r.sma5 or held >= 10
         why = "salida de la estrategia"
         k = STRATS[code][2]
+        if t["group"] in tight:
+            k = min(k, TIGHT_K)
         nsl = round(r.c - d * k * r.atr, info.decimals) if k > 0 else None
         # el stop nuevo ya quedó atrás del precio actual: en el backtest eso es salir en el stop
         if nsl is not None and ((d == 1 and nsl >= info.bid) or (d == -1 and nsl <= info.offer)):
@@ -484,7 +509,7 @@ def open_risk(st):
     return sum(t["risk"] for t in st.d["positions"].values())
 
 
-def record_close(st, deal_id, t, px, pnl, why):
+def record_close(st, deal_id, t, px, pnl, why, learn=True):
     R = pnl / t["risk"] if t["risk"] else 0
     st.journal([datetime.now(timezone.utc).strftime("%Y-%m-%d"), t["name"], t["strat"],
                 "compra" if t["dir"] == 1 else "venta", t["entry"], px, t["size"], round(pnl, 2), round(R, 2), why])
@@ -495,12 +520,18 @@ def record_close(st, deal_id, t, px, pnl, why):
     g = st.d.setdefault("groups", {}).setdefault(group, {"pnl": 0.0, "risk": 0.0})
     g["pnl"] += pnl
     g["risk"] += t["risk"]
+    if not learn:
+        g["manual"] = True      # una decisión tuya no le enseña nada sobre la estrategia
     if any(x.get("group") == group for x in st.d["positions"].values()):
         log(f"Cerrada {t['name']} {t['strat']} (unidad): {pnl:+,.2f} USD ({why})")
         return
     del st.d["groups"][group]
     gR = g["pnl"] / g["risk"] if g["risk"] else 0
     arm = f"{t['name']}_{t['strat']}"
+    if g.get("manual"):
+        st.save()
+        log(f"Cerrada {t['name']} {t['strat']}: {g['pnl']:+,.2f} USD ({why}); no cuenta para el aprendizaje")
+        return
     st.d["learning"].append([arm, round(gR, 4)])
     st.save()
     log(f"Cerrada {t['name']} {t['strat']}: {g['pnl']:+,.2f} USD ({gR:+.2f}R, {why}). Nuevo multiplicador x{st.mult(arm):.2f}")

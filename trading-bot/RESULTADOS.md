@@ -120,6 +120,25 @@ rápido: unos 3 puntos más de caída típica.
 **Resultado propio del bot:** el resumen separa lo que gana o pierde el bot de las operaciones manuales y los cobros
 del bróker (que sí afectan el capital de la cuenta y, por lo tanto, el tamaño de las operaciones del bot).
 
+**No devolver tanta ganancia (adoptado, dic-2026):** cuando una operación de tendencia ya va 5 veces lo que
+arriesgó (5R), su stop móvil se pega a 1.5 ATR en lugar de 2.5-3 ATR. 15 arranques, configuración actual:
+
+| Variante | Rend. anual mediano (sin / con swap 3%) | Peor arranque (con swap) | Más rápido / menos caída que la actual (con swap) |
+|---|---|---|---|
+| Actual | 60.8% / 34.7% | 13.0% | — |
+| Pegar el stop a 1.5 ATR desde 3R | 56.3% / 28.1% | 12.9% | 1 / 2 de 15 |
+| **Pegar el stop a 1.5 ATR desde 5R** | **69.0% / 36.9%** | **19.3%** | **13 / 11 de 15** |
+| Pegar el stop a 1 ATR desde 5R | 65.5% / 33.1% | 15.9% | 10 / 14 de 15 |
+| Pegar el stop a 1.5 ATR desde 6R | 63.5% / 35.8% | 21.0% | 11 / 10 de 15 |
+| Cerrar todo a 4R | 63.7% / 32.7% | 16.1% | 9 / 8 de 15 |
+| Cerrar todo a 10R | 66.0% / 35.3% | 17.5% | 12 / 9 de 15 |
+| No devolver más de 40% tras 3R | 61.2% / 30.7% | 8.2% | 4 / 2 de 15 |
+
+Pegar el stop demasiado pronto (3-4R) corta las tendencias antes de que crezcan; a partir de 5R ayuda.
+
+**Cierres a mano:** si cierras a mano una posición del bot, la detecta (el precio no cruzó su stop), la anota como
+"cerrada a mano" con el precio de ese momento y no la usa para aprender.
+
 **Pendiente:** registrar el precio real de cierre cuando salta un stop (hoy se anota el nivel del stop) y los swaps
 por posición; requiere verificar los campos de `/history/transactions` con la cuenta.
 
