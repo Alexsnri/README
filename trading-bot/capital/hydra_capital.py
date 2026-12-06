@@ -143,6 +143,8 @@ class State:
 # ---------------------------------------------------------------- mercado
 def daily_bars(api, epic, now, cls="fx"):
     js = api.req("GET", f"/prices/{epic}", params={"resolution": "DAY", "max": 1000})
+    if os.environ.get("HYDRA_DRY_RUN") == "1" and epic in ("EURUSD", "BTCUSD"):
+        log(f"[diag] {epic} velas crudas: {[p['snapshotTimeUTC'] for p in js.get('prices', [])[-4:]]}")
     rows = []
     for p in js.get("prices", []):
         ts = pd.Timestamp(p["snapshotTimeUTC"])
@@ -294,6 +296,8 @@ def run():
             log(f"{name}: no disponible ({e})")
             continue
         bar = str(df.index[-1].date())
+        if dry:
+            log(f"[diag] {name}: últimas velas {[str(x.date()) for x in df.index[-3:]]}, estado {info.status}, procesada {last_bar.get(epic)}")
         if info.status != "TRADEABLE" or last_bar.get(epic) == bar:
             continue    # mercado cerrado (se procesa al abrir) o vela ya procesada
         todo.append(dict(name=name, epic=epic, cls=cls, df=df, r=r, info=info, bar=bar))
