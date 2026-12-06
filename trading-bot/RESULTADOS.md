@@ -136,8 +136,11 @@ arriesgó (5R), su stop móvil se pega a 1.5 ATR en lugar de 2.5-3 ATR. 15 arran
 
 Pegar el stop demasiado pronto (3-4R) corta las tendencias antes de que crezcan; a partir de 5R ayuda.
 
-**Cierres a mano:** si cierras a mano una posición del bot, la detecta (el precio no cruzó su stop), la anota como
-"cerrada a mano" con el precio de ese momento y no la usa para aprender.
+**Cierres a mano:** si cierras a mano una posición del bot, la detecta (con velas de 1 hora revisa que el precio no
+haya tocado su stop desde la corrida anterior), la anota como "cerrada a mano" con el precio de ese momento y sí
+aprende de ella. Además la sigue "en sombra", sin dinero, con sus propias reglas hasta donde él la habría cerrado, y
+el resumen compara tu cierre contra el suyo. Con suficientes comparaciones se podrá probar si conviene adoptar tu
+criterio como regla.
 
 **Pendiente:** registrar el precio real de cierre cuando salta un stop (hoy se anota el nivel del stop) y los swaps
 por posición; requiere verificar los campos de `/history/transactions` con la cuenta.

@@ -252,15 +252,15 @@ def run():
     for deal_id, t in list(st.d["positions"].items()):
         if deal_id in live:
             continue
-        # si el precio no ha cruzado el stop, no fue el stop: la cerraron a mano
-        try:
-            snap = api.req("GET", f"/markets/{t['epic']}")["snapshot"]
-            px = snap["bid"] if t["dir"] == 1 else snap["offer"]
-        except (ApiError, KeyError):
-            px = None
-        if px is not None and t["dir"] * (px - t["stop"]) > 0:
+        # si el precio no tocó el stop desde la última corrida, no fue el stop: la cerraron a mano
+        px = manual_close_price(api, t, st.d.get("last_seen"))
+        if px is not None:
             pnl = t["dir"] * (px - t["entry"]) * t["size"] * t["vpp"]
-            record_close(st, deal_id, t, px, pnl, "cerrada a mano (fuera del bot)", learn=False)
+            record_close(st, deal_id, t, px, pnl, "cerrada a mano (fuera del bot)")
+            # sigue la operación "en sombra" con las reglas del bot para comparar tu cierre contra el suyo
+            st.d.setdefault("shadows", {})[deal_id] = {**t, "manual_px": px, "manual_pnl": round(pnl, 2),
+                                                       "manual_date": now.strftime("%Y-%m-%d"),
+                                                       "manual_R": round(pnl / t["risk"], 2) if t["risk"] else 0}
         else:
             pnl = t["dir"] * (t["stop"] - t["entry"]) * t["size"] * t["vpp"]
             record_close(st, deal_id, t, t["stop"], pnl, "stop")
@@ -303,6 +303,7 @@ def run():
     # 3) primero todas las salidas y stops, luego pirámides y al final entradas (mismo orden que el backtest)
     for m in todo:
         manage_positions(ctx, m)
+        follow_shadows(st, m)
     if not paused:
         if pyramid:
             for m in todo:
@@ -343,6 +344,8 @@ def run():
         log("Aviso: no pude calcular el resultado propio del bot:", e)
     st.d["peak"] = max(st.d["peak"], equity)
     # capital, y efectivo sin la ganancia abierta: la diferencia contra el diario de trades son los swaps y comisiones
+    if not dry:
+        st.d["last_seen"] = now.strftime("%Y-%m-%dT%H:%M:%S")
     row = [now.strftime("%Y-%m-%d"), round(equity, 2), round(equity - acc.get("profitLoss", 0), 2)]
     if st.d["history"] and st.d["history"][-1][0] == row[0]:
         st.d["history"][-1] = row      # corre varias veces al día: un registro por día
@@ -378,6 +381,59 @@ def fix_history(st, equity):
     st.d["peak"] = max([equity] + [v for _, v in fixed])
     st.d["equity_v2"] = True
     log(f"Capital corregido: el historial contaba la ganancia abierta dos veces. Máximo corregido {st.d['peak']:,.2f}")
+
+
+def manual_close_price(api, t, since):
+    """Precio actual si la posición desapareció sin que el precio tocara su stop desde `since`
+    (velas de 1 hora); None si lo tocó o si no se puede saber (entonces se trata como stop)."""
+    if not since:
+        return None
+    try:
+        start = (pd.Timestamp(since) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
+        bars = api.req("GET", f"/prices/{t['epic']}", params={"resolution": "HOUR", "max": 1000, "from": start}).get("prices", [])
+        snap = api.req("GET", f"/markets/{t['epic']}")["snapshot"]
+    except (ApiError, KeyError):
+        return None
+    if not bars:
+        return None
+    if t["dir"] == 1:
+        touched = min(b["lowPrice"]["bid"] for b in bars) <= t["stop"]
+        px = snap["bid"]
+    else:
+        touched = max((b["highPrice"].get("ask") or b["highPrice"]["bid"]) for b in bars) >= t["stop"]
+        px = snap["offer"]
+    return None if touched else px
+
+
+def follow_shadows(st, m):
+    """Posiciones que cerraste a mano: el bot las sigue sin dinero hasta donde él las habría cerrado
+    (stop, salida de la estrategia o stop móvil) y anota quién sacó más."""
+    r = m["r"]
+    for sid, t in list(st.d.get("shadows", {}).items()):
+        if t["epic"] != m["epic"]:
+            continue
+        d, code = t["dir"], t["strat"]
+        exit_px, why = None, None
+        if (d == 1 and r.l <= t["stop"]) or (d == -1 and r.h >= t["stop"]):
+            exit_px, why = t["stop"], "stop"
+        elif code == "D" and ((d == 1 and r.c < r.ex_lo) or (d == -1 and r.c > r.ex_hi)):
+            exit_px, why = r.c, "salida de la estrategia"
+        elif code == "T" and ((d == 1 and r.mom <= 0) or (d == -1 and r.mom >= 0)):
+            exit_px, why = r.c, "salida de la estrategia"
+        elif code == "M":
+            exit_px, why = r.c, "salida de la estrategia"
+        if exit_px is None:
+            k = STRATS[code][2]
+            if d * (r.c - t["entry"]) >= TIGHT_R * STRATS[code][1] * t.get("atr0", r.atr):
+                k = min(k, TIGHT_K)
+            ns = r.c - d * k * r.atr
+            t["stop"] = max(t["stop"], ns) if d == 1 else min(t["stop"], ns)
+            continue
+        bot_pnl = round(d * (exit_px - t["entry"]) * t["size"] * t["vpp"], 2)
+        st.d.setdefault("manual_vs_bot", []).append(
+            [t["manual_date"], str(m["df"].index[-1].date()), t["name"], t["strat"], t["manual_pnl"], bot_pnl, t["manual_R"], why])
+        del st.d["shadows"][sid]
+        log(f"Comparación {t['name']} {t['strat']}: tu cierre ${t['manual_pnl']:+,.2f} vs el bot ${bot_pnl:+,.2f} ({why})")
 
 
 def manage_positions(ctx, m):
@@ -573,6 +629,17 @@ def write_status(st, equity, goal, mode, demo, paused):
           f"- Si saltaran todos los stops hoy, el capital quedaría en unos ${stop_floor(st, equity):,.0f}"]
     if st.d.get("untracked"):
         L += ["", "## Posiciones que no abrió el bot (manuales o sin registrar); el bot no las toca", ""] + [f"- {u}" for u in st.d["untracked"]]
+    mvb, sh = st.d.get("manual_vs_bot", []), st.d.get("shadows", {})
+    if mvb or sh:
+        L += ["", "## Tus cierres a mano vs lo que hubiera hecho el bot", ""]
+        if mvb:
+            diff = sum(x[4] - x[5] for x in mvb)
+            wins = sum(1 for x in mvb if x[4] > x[5])
+            L += [f"- {len(mvb)} comparados: tú sacaste más en {wins}; en total tus cierres van ${diff:+,.2f} contra el bot", "",
+                  "| Cerraste | El bot habría cerrado | Mercado | Tú | El bot | Ibas ganando (R) |", "|---|---|---|---|---|---|"]
+            L += [f"| {x[0]} | {x[1]} ({x[7]}) | {x[2]} {names.get(x[3], x[3])} | ${x[4]:+,.2f} | ${x[5]:+,.2f} | {x[6]:+.1f} |" for x in mvb[-15:]]
+        if sh:
+            L += ["", f"- En seguimiento: " + ", ".join(f"{t['name']} {names.get(t['strat'], t['strat'])} (cerraste con ${t['manual_pnl']:+,.2f})" for t in sh.values())]
     L += ["", "## Lo que sabe (multiplicador de riesgo por estrategia y mercado)", "",
           "Arranca con lo aprendido en 20 años de historia y cada trade real lo va ajustando. "
           "Más de 1.00 = le está yendo bien y le asigna más riesgo; menos de 1.00 = le asigna menos.", "",
