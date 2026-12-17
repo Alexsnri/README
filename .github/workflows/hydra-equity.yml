@@ -43,8 +43,9 @@ jobs:
         run: |
           for i in $(seq 1 10); do
             # no se cruza con el bot: si está operando, se salta esta vuelta
-            busy=$(gh api "repos/$REPO/actions/workflows/hydra.yml/runs?status=in_progress" --jq '.total_count' || echo 1)
-            if [ "$busy" = "0" ]; then
+            busy=$(gh api "repos/$REPO/actions/workflows/hydra.yml/runs?status=in_progress" --jq '.total_count' 2>&1 || true)
+            echo "Corridas del bot en curso: $busy"
+            if ! [[ "$busy" =~ ^[1-9][0-9]*$ ]]; then
               rm -rf pub
               if git clone --quiet --depth 1 --branch hydra-state "https://x-access-token:${GH_TOKEN}@github.com/$REPO" pub \
                  && STATE_DIR=$PWD/pub python trading-bot/capital/hydra_capital.py --equity-only; then
