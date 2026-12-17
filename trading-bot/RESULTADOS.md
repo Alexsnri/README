@@ -142,6 +142,15 @@ aprende de ella. Además la sigue "en sombra", sin dinero, con sus propias regla
 el resumen compara tu cierre contra el suyo. Con suficientes comparaciones se podrá probar si conviene adoptar tu
 criterio como regla.
 
+**Costo de financiamiento real (medido, dic-2026):** del 1 al 17 de diciembre el efectivo de la cuenta bajó unos
+$1.40 diarios por swaps y comisiones, ~0.7% anual del nocional; mucho menos que el 3% supuesto en las pruebas. Con 1%
+anual, la configuración actual da 53.9% anual mediano (peor arranque 37.3%, caída típica −61%).
+
+**Objetivo de volatilidad de la cuenta (probado, NO adoptado):** escalar el riesgo según la volatilidad de los
+últimos 60 días. Con 1% de swap, el objetivo 30% (0.5-1x) baja la caída típica de −61% a −57% (menor caída en 15 de 15
+arranques), pero el rendimiento mediano cae de 53.9% a 44.0% y el Sharpe no mejora (0.8 contra 0.9). Es cambiar
+velocidad por calma, no una mejora; queda como opción (`vol_target` en el backtest) si se prefiere menos caída.
+
 **Pendiente:** registrar el precio real de cierre cuando salta un stop (hoy se anota el nivel del stop) y los swaps
 por posición; requiere verificar los campos de `/history/transactions` con la cuenta.
 

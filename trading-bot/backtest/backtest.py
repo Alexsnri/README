@@ -103,9 +103,10 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
       tight_trail   (R, k): al ir R a favor, el stop móvil se pega a k ATR en vez de 2.5/3
       take_R        cierra todo al ir R a favor
       giveback      (R, f): ya habiendo ido R a favor, cierra si devuelve la fracción f de la mayor ganancia
+      vol_target    (objetivo anual, mín, máx): multiplica el riesgo por objetivo / volatilidad de la cuenta (60 días)
     """
     o = dict(heat_current=False, breakeven_R=None, partial_R=None, pyramid=None, rs_filter=False, theme_cap=None,
-             fin_rate=0.0, tight_trail=None, take_R=None, giveback=None)
+             fin_rate=0.0, tight_trail=None, take_R=None, giveback=None, vol_target=None)
     usd_base = {"USDJPYX", "USDCADX"}
 
     def theme(sym, d):
@@ -204,6 +205,11 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
         for (sy, _s), p in pos.items():
             th = theme(sy, p["dir"]); th_heat[th] = th_heat.get(th, 0.0) + open_risk(p) / max(mtm, 1)
         brake = 0.5 if dd > dd_brake else 1.0   # freno de drawdown: mitad de riesgo
+        if o["vol_target"] and len(curve) > 61:
+            vt, lo, hi = o["vol_target"]
+            eqs = np.array([v for _, v in curve[-61:]])
+            vol = np.std(np.diff(eqs) / eqs[:-1]) * math.sqrt(252)
+            brake *= float(np.clip(vt / vol, lo, hi)) if vol > 0 else 1.0
         # pirámide: agregar a las ganadoras de tendencia
         if o["pyramid"]:
             step, max_u = o["pyramid"]
