@@ -357,6 +357,7 @@ def run():
         st.d["history"].append(row)
     st.save()
     write_status(st, equity, goal, mode, demo, paused)
+    write_equity_json(st, equity, now)
     log(f"Listo. Capital {equity:,.2f}, {len(st.d['positions'])} posiciones abiertas.")
 
 
@@ -606,6 +607,20 @@ def stop_floor(st, equity):
     """Capital si todos los stops se ejecutaran ahora (sin deslizamiento): efectivo + lo que asegura cada stop."""
     cash = st.d["history"][-1][2] if st.d["history"] and len(st.d["history"][-1]) > 2 else equity
     return cash + sum(t["dir"] * (t["stop"] - t["entry"]) * t["size"] * t["vpp"] for t in st.d["positions"].values())
+
+
+def write_equity_json(st, equity, now):
+    """equity.json público (sin datos de la cuenta ni claves) para widgets y tableros: capital actual y su
+    historial diario, con t en milisegundos UTC. El último punto lleva la hora de esta corrida."""
+    ms = lambda ts: int(pd.Timestamp(ts).tz_localize("UTC").timestamp() * 1000)
+    daily = {row[0]: row[1] for row in st.d["history"][:-1]}      # un punto por día (el último)
+    hist = [{"t": ms(day), "v": round(v, 2)} for day, v in daily.items() if day != now.strftime("%Y-%m-%d")]
+    hist.append({"t": ms(now), "v": round(equity, 2)})
+    data = {"equity": round(equity, 2), "history": hist, "start": st.d.get("start", 5000),
+            "bot_equity": st.d.get("bot_capital"), "peak": round(st.d["peak"], 2), "currency": "USD",
+            "updated": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    with open(os.path.join(st.folder, "equity.json"), "w") as f:
+        json.dump(data, f, separators=(",", ":"))
 
 
 def write_status(st, equity, goal, mode, demo, paused):
