@@ -20,6 +20,7 @@ justifican, lo mejora. Este archivo es su manual: lo que puede y no puede hacer,
 1. **Salud del bot.** Corridas de la semana (`gh api repos/Alexsnri/README/actions/workflows/hydra.yml/runs`):
    ¿hubo fallas?, ¿cada vela diaria se procesó (campo `last_bar` en `state.json` de la rama `hydra-state`)?,
    errores, órdenes rechazadas, posiciones que no abrió el bot, cierres a mano y su comparación en sombra.
+   También la tarea "Hydra capital" (`hydra-equity.yml`): `equity.json` debe actualizarse cada ~5 minutos.
 2. **Números reales.** Capital, resultado propio del bot, riesgo por tema, piso si saltan todos los stops, costo de
    financiamiento (efectivo diario contra la suma del `journal.csv`), y si los resultados por operación (R) caben
    en lo que da el backtest.
