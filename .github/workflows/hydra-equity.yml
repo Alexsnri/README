@@ -1,0 +1,60 @@
+# Publica el capital de la cuenta en equity.json (rama hydra-state) cada 5 minutos, para widgets.
+# No opera: sólo lee la cuenta. Cada corrida publica 10 veces (unos 50 minutos); una corrida nueva reemplaza a la
+# anterior, así que basta con que GitHub dispare alguna de las programadas para que no se detenga.
+name: Hydra capital
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: hydra-equity
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install --quiet -r trading-bot/capital/requirements.txt
+
+      - name: Publicar el capital cada 5 minutos
+        env:
+          CAPITAL_API_KEY: ${{ secrets.CAPITAL_API_KEY }}
+          CAPITAL_IDENTIFIER: ${{ secrets.CAPITAL_IDENTIFIER }}
+          CAPITAL_API_PASSWORD: ${{ secrets.CAPITAL_API_PASSWORD || secrets.CENTRAL_API_PASSWORD }}
+          CAPITAL_ENV: ${{ vars.CAPITAL_ENV || 'demo' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          for i in $(seq 1 10); do
+            # no se cruza con el bot: si está operando, se salta esta vuelta
+            busy=$(gh api "repos/$REPO/actions/workflows/hydra.yml/runs?status=in_progress" --jq '.total_count' || echo 1)
+            if [ "$busy" = "0" ]; then
+              rm -rf pub
+              if git clone --quiet --depth 1 --branch hydra-state "https://x-access-token:${GH_TOKEN}@github.com/$REPO" pub \
+                 && STATE_DIR=$PWD/pub python trading-bot/capital/hydra_capital.py --equity-only; then
+                cd pub
+                git -c user.name=hydra-bot -c user.email=hydra-bot@users.noreply.github.com commit --quiet -am "Hydra: capital $(date -u +%H:%M)" \
+                  && git push --quiet origin hydra-state || echo "No se publicó esta vuelta (el bot acaba de guardar su estado)"
+                cd ..
+              fi
+            else
+              echo "El bot está operando; se salta esta vuelta"
+            fi
+            if [ "$i" -lt 10 ]; then sleep 300; fi
+          done

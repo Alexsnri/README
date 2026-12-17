@@ -70,7 +70,11 @@ class Capital:
         self.base = f"https://{host}.backend-capital.com/api/v1"
         self.s = requests.Session()
         self.s.headers["X-CAP-API-KEY"] = key
-        r = self.s.post(self.base + "/session", json={"identifier": ident, "password": pwd, "encryptedPassword": False}, timeout=30)
+        self.creds = {"identifier": ident, "password": pwd, "encryptedPassword": False}
+        self.login()
+
+    def login(self):
+        r = self.s.post(self.base + "/session", json=self.creds, timeout=30)
         if r.status_code >= 400:
             raise ApiError(f"No pude iniciar sesión en Capital.com: {r.status_code} {r.text[:200]}")
         self.s.headers.update({"CST": r.headers["CST"], "X-SECURITY-TOKEN": r.headers["X-SECURITY-TOKEN"]})
@@ -85,6 +89,10 @@ class Capital:
                 if attempt == 3:
                     raise ApiError(f"{method} {path}: error de red {e}")
                 time.sleep(2)
+                continue
+            if r.status_code == 401 and attempt < 3:
+                # la sesión expiró o la cerró otro inicio de sesión (p. ej. la publicación del capital): se renueva
+                self.login()
                 continue
             if r.status_code != 429:
                 break
@@ -676,5 +684,20 @@ def write_status(st, equity, goal, mode, demo, paused):
     open(os.path.join(st.folder, "STATUS.md"), "w").write("\n".join(L) + "\n")
 
 
+def publish_equity():
+    """Sólo actualiza equity.json con el capital del momento (para widgets). No opera ni toca state.json."""
+    demo = os.environ.get("CAPITAL_ENV", "demo").lower() != "live"
+    st = State(os.environ.get("STATE_DIR", os.path.join(os.getcwd(), "state")))
+    api = Capital(demo, os.environ["CAPITAL_API_KEY"], os.environ["CAPITAL_IDENTIFIER"], os.environ["CAPITAL_API_PASSWORD"])
+    now = pd.Timestamp(datetime.now(timezone.utc)).tz_localize(None)
+    equity = account(api)["balance"]
+    bot_upl = sum(p["position"].get("upl", 0) for p in api.req("GET", "/positions").get("positions", [])
+                  if p["position"]["dealId"] in st.d["positions"])
+    st.d["bot_capital"] = round(st.d.get("start", 5000) + realized(st) + bot_upl, 2)
+    st.d["peak"] = max(st.d["peak"], equity)
+    write_equity_json(st, equity, now)
+    log(f"Capital publicado: {equity:,.2f}")
+
+
 if __name__ == "__main__":
-    run()
+    publish_equity() if "--equity-only" in sys.argv else run()
