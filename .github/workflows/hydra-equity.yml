@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: hydra-equity
-  cancel-in-progress: true
+  cancel-in-progress: false    # la siguiente espera a que termine la actual (si no, la cancelaría al lanzarla)
 
 jobs:
   publish:
