@@ -54,7 +54,7 @@ por operación, estado en un repositorio privado y API key nueva. Empezar en mod
 
 - **Ingeniería:** registrar el precio real de cierre de los stops y el swap por posición (verificar campos de
   `/history/transactions` y `/history/activity` con una corrida en simulación antes de usarlos).
-- Ventana y límites del aprendizaje (`LEARN_WINDOW` 30, tope 0.25x-1.5x, mínimo 8 trades).
+- Límites del aprendizaje (tope 0.25x-1.5x, mínimo 8 trades). La ventana ya se probó (19-dic): 30 se queda.
 - Salida de la estrategia RSI(2): máximo de días y salida sobre la SMA5.
 - Distancia de la pirámide (2 ATR) y número de unidades (3), ahora con tope por tema y stop pegado.
 - Freno por caída (hoy: mitad de riesgo con más de 20% de caída).
@@ -78,3 +78,5 @@ por operación, estado en un repositorio privado y API key nueva. Empezar en mod
 | dic-2026 | Stop pegado 1.5 ATR desde 5R | Más rápido 13/15, menos caída 11/15 | **Sí** |
 | dic-2026 | Cerrar todo a 4-10R; no devolver más de 30-50% | Peor o igual | No |
 | dic-2026 | Objetivo de volatilidad de la cuenta | Menos caída pero 10 puntos menos de ganancia | No |
+| 19-dic-2026 | Ventana de aprendizaje 20 / 40 / 50 (hoy 30) | Con 1% de swap: 53.5% / 54.9% / 54.3% contra 54.6%; más rápida en 7-8 de 15; ninguna cumple | No |
+| 19-dic-2026 | Publicación de equity.json: GitHub disparaba el horario cada 4-6 h | Cada corrida ahora lanza la siguiente | Arreglado |

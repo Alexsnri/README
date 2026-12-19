@@ -104,9 +104,10 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
       take_R        cierra todo al ir R a favor
       giveback      (R, f): ya habiendo ido R a favor, cierra si devuelve la fracción f de la mayor ganancia
       vol_target    (objetivo anual, mín, máx): multiplica el riesgo por objetivo / volatilidad de la cuenta (60 días)
+      learn_cfg     (ventana, mínimo de trades): parámetros del aprendizaje (por defecto 30, 8)
     """
     o = dict(heat_current=False, breakeven_R=None, partial_R=None, pyramid=None, rs_filter=False, theme_cap=None,
-             fin_rate=0.0, tight_trail=None, take_R=None, giveback=None, vol_target=None)
+             fin_rate=0.0, tight_trail=None, take_R=None, giveback=None, vol_target=None, learn_cfg=None)
     usd_base = {"USDJPYX", "USDCADX"}
 
     def theme(sym, d):
@@ -124,7 +125,7 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
     rows = {sym: {t: r for t, r in zip(df.index, df.itertuples(index=False))} for sym, df in data.items()}
     eq, peak = start_eq, start_eq
     pos = {}       # (sym, strat) -> dict
-    learner = Learner()
+    learner = Learner(*o["learn_cfg"]) if o["learn_cfg"] else Learner()
     curve, trades = [], []
     for t in dates:
         # 0) financiamiento nocturno de las posiciones abiertas
