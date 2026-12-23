@@ -54,6 +54,10 @@ por operación, estado en un repositorio privado y API key nueva. Empezar en mod
 
 - **Ingeniería:** registrar el precio real de cierre de los stops y el swap por posición (verificar campos de
   `/history/transactions` y `/history/activity` con una corrida en simulación antes de usarlos).
+- **Protección contra huecos de precio (crash de un día):** el riesgo de 3%/35% supone que los stops se ejecutan;
+  en un hueco de índices (fin de semana o noche) o de BTC, la pérdida depende del nocional, no del stop. Probar un
+  tope de nocional por tema "riesgo" y cripto (p. ej. 1-2x el capital) con huecos simulados en el backtest (1987: −20%
+  en un día; mar-2020: −12%), y medir cuánto rendimiento cuesta.
 - Límites del aprendizaje (tope 0.25x-1.5x, mínimo 8 trades). La ventana ya se probó (19-dic): 30 se queda.
 - Salida de la estrategia RSI(2): máximo de días y salida sobre la SMA5.
 - Distancia de la pirámide (2 ATR) y número de unidades (3), ahora con tope por tema y stop pegado.
