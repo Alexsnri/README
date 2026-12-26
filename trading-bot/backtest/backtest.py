@@ -105,9 +105,13 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
       giveback      (R, f): ya habiendo ido R a favor, cierra si devuelve la fracción f de la mayor ganancia
       vol_target    (objetivo anual, mín, máx): multiplica el riesgo por objetivo / volatilidad de la cuenta (60 días)
       learn_cfg     (ventana, mínimo de trades): parámetros del aprendizaje (por defecto 30, 8)
+      notional_cap  {"riesgo": x, "crypto": y}: tamaño total máximo (nocional) en índices+petróleo y en cripto, en
+                    veces el capital; las entradas y pirámides se recortan para caber
+    Siempre mide el estrés: la mayor pérdida (fracción del capital) si los índices y el petróleo saltaran −20% en
+    contra y la cripto −30% en contra de golpe, sin stops (queda en curva.attrs["stress_max"]).
     """
     o = dict(heat_current=False, breakeven_R=None, partial_R=None, pyramid=None, rs_filter=False, theme_cap=None,
-             fin_rate=0.0, tight_trail=None, take_R=None, giveback=None, vol_target=None, learn_cfg=None)
+             fin_rate=0.0, tight_trail=None, take_R=None, giveback=None, vol_target=None, learn_cfg=None, notional_cap=None)
     usd_base = {"USDJPYX", "USDCADX"}
 
     def theme(sym, d):
@@ -116,6 +120,19 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
         up = (d == 1) if sym in usd_base else (d == -1)
         return "usd_up" if up else "usd_down"
     prev_t = None
+    stress_max = 0.0
+
+    def group(sym):
+        c = UNIVERSE[sym][1]
+        return "riesgo" if c in ("index", "energy") else ("crypto" if c == "crypto" else None)
+
+    def room(sym, mtm, price):
+        """Unidades que caben bajo el tope de nocional del grupo del mercado (infinito si no hay tope)."""
+        g = group(sym)
+        if not o["notional_cap"] or g not in o["notional_cap"]:
+            return float("inf")
+        used = sum(p["size"] * p["last"] for (sy, _s), p in pos.items() if group(sy) == g)
+        return max(0.0, (o["notional_cap"][g] * mtm - used) / price)
     o.update(opts or {})
     dates = sorted(set().union(*[d.index for d in data.values()]))
     rank = {}
@@ -195,6 +212,9 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
         peak = max(peak, mtm)
         dd = 1 - mtm / peak
         curve.append((t, mtm))
+        stress = sum(p["size"] * p["last"] * (0.30 if UNIVERSE[sy][1] == "crypto" else 0.20)
+                     for (sy, _s), p in pos.items() if UNIVERSE[sy][1] in ("index", "energy", "crypto"))
+        stress_max = max(stress_max, stress / max(mtm, 1))
         if mtm <= start_eq * 0.02: break  # cuenta quemada
         # 3) nuevas señales al cierre de hoy; entrada en la apertura siguiente (aprox. al cierre + costo)
         def open_risk(p):
@@ -224,6 +244,9 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                 th = theme(sym, p["dir"])
                 if o["theme_cap"] and th_heat.get(th, 0) + add_risk / mtm > o["theme_cap"]: continue
                 add = add_risk / (k * r.atr)
+                add = min(add, room(sym, mtm, r.c))
+                if add <= 0: continue
+                add_risk = add * k * r.atr
                 p["entry"] = (p["entry"] * p["size"] + r.c * add) / (p["size"] + add)
                 p["size"] += add; p["risk_usd"] += add_risk; p["units"] += 1; p["last_add"] = r.c
                 ns = r.c - p["dir"] * k * r.atr
@@ -252,7 +275,8 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                 if o["theme_cap"] and th_heat.get(th, 0) + risk_usd / mtm > o["theme_cap"]: continue
                 size = risk_usd / dist
                 # límite de apalancamiento nocional 10x por posición
-                size = min(size, mtm * lev / r.c / max(1, len(data) / 4))
+                size = min(size, mtm * lev / r.c / max(1, len(data) / 4), room(sym, mtm, r.c))
+                if size <= 0: continue
                 risk_usd = size * dist
                 entry = r.c
                 pos[key] = dict(dir=d, entry=entry, stop=stop, size=size, risk_usd=risk_usd,
@@ -261,6 +285,7 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                 heat += risk_usd / mtm
                 th_heat[th] = th_heat.get(th, 0) + risk_usd / mtm
     s = pd.Series(dict(curve))
+    s.attrs["stress_max"] = stress_max
     return s, pd.DataFrame(trades)
 
 def stats(curve, trades, start_eq=5000):

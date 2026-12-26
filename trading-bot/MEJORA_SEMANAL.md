@@ -84,3 +84,4 @@ por operación, estado en un repositorio privado y API key nueva. Empezar en mod
 | dic-2026 | Objetivo de volatilidad de la cuenta | Menos caída pero 10 puntos menos de ganancia | No |
 | 19-dic-2026 | Ventana de aprendizaje 20 / 40 / 50 (hoy 30) | Con 1% de swap: 53.5% / 54.9% / 54.3% contra 54.6%; más rápida en 7-8 de 15; ninguna cumple | No |
 | 19-dic-2026 | Publicación de equity.json: GitHub disparaba el horario cada 4-6 h | Cada corrida ahora lanza la siguiente | Arreglado |
+| 26-dic-2026 | Tope de nocional en índices+petróleo y cripto (protección contra saltos) | Actual: en su peor momento llega a ~10x el capital en índices/cripto; un salto de −10% costaría hasta 120% de la cuenta. Tope 3x/1x: −10% costaría hasta 49%, pero el rendimiento baja de 54.6% a 42.3% (con 1% de swap) y la caída típica mejora de −61% a −55% | Decisión del dueño |

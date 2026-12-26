@@ -151,6 +151,23 @@ anual, la configuración actual da 53.9% anual mediano (peor arranque 37.3%, ca�
 arranques), pero el rendimiento mediano cae de 53.9% a 44.0% y el Sharpe no mejora (0.8 contra 0.9). Es cambiar
 velocidad por calma, no una mejora; queda como opción (`vol_target` en el backtest) si se prefiere menos caída.
 
+**Riesgo de saltos de precio (medido, 26-dic-2026):** los stops limitan la pérdida sólo si se ejecutan. En un
+salto de índices o cripto (noche, fin de semana) la pérdida depende del tamaño total de esas posiciones. En su peor
+momento, la configuración actual llega a ~10 veces el capital en índices y cripto (pirámides + aprendizaje). Peor
+caso medido en 15 arranques, con 1% de swap:
+
+| Tope de nocional (índices / cripto) | Rend. anual mediano | Caída típica | Pérdida si saltan −10% | Pérdida si saltan −20% |
+|---|---|---|---|---|
+| Sin tope (actual) | 54.6% | −61% | hasta 120% | hasta 240% |
+| 6x / 2x | 49.9% | −63% | hasta 95% | hasta 189% |
+| 5x / 1.5x | 48.8% | −61% | hasta 78% | hasta 157% |
+| 4x / 1x | 45.8% | −58% | hasta 60% | hasta 120% |
+| 3x / 1x | 42.3% | −55% | hasta 49% | hasta 98% |
+| 2x / 0.5x | 22.7% | −55% | hasta 32% | hasta 64% |
+
+Saltos de −10% en un día ya ocurrieron (2008, marzo de 2020); de −20%, una vez (1987). Opción `notional_cap` en el
+backtest; no está en el bot hasta que el dueño elija.
+
 **Pendiente:** registrar el precio real de cierre cuando salta un stop (hoy se anota el nivel del stop) y los swaps
 por posición; requiere verificar los campos de `/history/transactions` con la cuenta.
 
