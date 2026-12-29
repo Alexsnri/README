@@ -96,6 +96,42 @@ Pasar 50% de caída en 3 años, nivel 5: 0.1% / 4.5%; sin ninguna ventaja, 39%.
 - Escalera mensual con $5,000, mediana a 3 años: $28,200; $6,300 con media ventaja; $20,800 en 2023-2026; $4,000 sin ventaja.
 - Con media ventaja el nivel 5 no gana más que el 4 (+18% ambos) y cae más: el 4 es el techo sensato.
 
+## Nivel 0, el arranque (`lab/level0.py`)
+Hydra 0.20x, ruptura 0.50%, Noise 0.35%, límite de caída 20%. Se buscó ~30% anual con la menor caída, sin dejar que Noise pese más
+que la ruptura, porque Noise se debilitó desde 2023. Un año, 20,000 simulaciones:
+
+| Escenario | Mediana | Caída mediana | Cae 15% o más | Cae 20% o más | Baja 10% del inicial | Termina perdiendo |
+|---|---|---|---|---|---|---|
+| Historia completa | +28% | 11% | 9% | 0% | 10% | 10% |
+| Media ventaja | +9% | 13% | 28% | 0.4% | 24% | 33% |
+| Costos al doble o triple | +14% | 12% | 19% | 0.1% | 18% | 24% |
+| Solo 2023-2026 | +22% | 10% | 6% | 0% | 10% | 13% |
+
+Repetición 2015-2026: +28% anual, caída 14%, los 12 años positivos (peor +12%).
+
+## Operar "como si hubiera más capital"
+**Apalancar el nivel 0** ($5,000 propios, sin freno, un año). Es lo mismo que subir de nivel, no una ventaja aparte:
+
+| Como si fueran | Ganancia mediana: historia / media ventaja | Caída típica | Prob. de caer 50% | Prob. de caer 80% |
+|---|---|---|---|---|
+| $5,000 | $1,533 / $644 | 11% / 14% | 0% / 0% | 0% / 0% |
+| $10,000 | $3,214 / $1,127 | 21% / 27% | 0.3% / 3% | 0% / 0% |
+| $15,000 | $4,949 / $1,410 | 31% / 38% | 5% / 19% | 0% / 0% |
+| $25,000 | $8,145 / $1,313 | 47% / 57% | 41% / 69% | 1% / 6% |
+| $40,000 | $10,596 / -$190 | 66% / 77% | 91% / 98% | 17% / 43% |
+| $50,000 | $9,876 / -$1,604 | 76% / 86% | 98% / 100% | 39% / 69% |
+
+El nivel 0 ya usa apalancamiento: ruptura 1.7x y Noise 1.3x en mediana. No modela el cierre forzoso de Capital.com, que empieza
+cuando el capital baja a 50% del margen requerido y empeora los casos altos.
+
+**Aportar cada mes** (nivel 0, historia / media ventaja, a un año): $200 al mes llevan la cuenta a $9,076 / $7,893 con $7,400 aportados.
+
+**Cuenta fondeada** (reglas de FTMO 2 fases: +10% y +5%, pérdida máxima 10% total y 5% diaria; EAs permitidos en MT5; México no
+aparece en su lista de exclusiones; se paga una cuota, reembolsable con el primer retiro; las cuentas son simuladas). Con la mezcla
+del nivel 0 a medio tamaño: pasa 96% / 71%, en 227 / 308 días hábiles, y el cobro medio por intento es 11.7% / 5.1% del tamaño
+de la cuenta en el primer año fondeado, con 80% de reparto. Es optimista: FTMO mide la pérdida dentro del día y aquí solo al cierre. Requiere
+cuenta Swing (Hydra deja posiciones de noche) y pasar la ruptura y Noise a MT5; Hydra ya tiene versión MT5.
+
 ## Mejoras probadas que NO pasaron
 Se adoptaban si subían el Sharpe 2015-2022 y ganaban en 5 de 8 años. Ninguna lo logró.
 - Ruptura (5): más riesgo con rango angosto, dos salidas, confirmar con US500, ajustar por volatilidad alta o baja.
