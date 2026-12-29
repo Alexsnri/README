@@ -1,6 +1,6 @@
 # Bot Apertura: diseño y reglas del backtest
 
-Estado: respuestas del dueño recogidas. El bot NO se construye hasta que el dueño vea los resultados.
+Estado: el dueño vio los resultados y aprobó construirlo el 2026-12-29, empezando en el nivel 0 (ver "El bot", al final).
 
 ## Qué y para qué
 Bot intradía para Capital.com (cuenta demo nueva de $5,000, aparte de Hydra) que opera la ruptura del rango de
@@ -48,3 +48,35 @@ examen no es del todo virgen. Para Noise Area en US100, lo realmente nuevo es 20
   Los tres son del mismo grupo (índices de EE. UU.); ninguna divisa, metal, petróleo o cripto pasó.
 - Sin entrada contraria. No opera en días de Fed; sí en días de empleo.
 - A 1% por trade la caída en desarrollo fue de 29-34%, arriba del tope de 25%: se examina también a 0.5%.
+
+## El bot (aprobado el 2026-12-29)
+Segunda cuenta demo de $5,000. Una sola cuenta con tres partes: Hydra a escala, ruptura US100 y Noise Area US100.
+
+**Decidido por el dueño**
+- Empieza en el nivel 0. **Solo sube cuando el dueño lo pide**; el bot nunca sube solo.
+- La cuenta y las llaves de Hydra no se tocan. Las llaves van en secretos de GitHub con nombres propios.
+- Baja un nivel solo, como protección, si la caída llega al 75% del límite de su nivel.
+
+**Niveles** (`bot/reglas.py`): Hydra / riesgo por trade de la ruptura / de Noise / límite de caída
+0: 0.20x / 0.50% / 0.35% / 20% · 1: 0.30x / 0.75% / 0.50% / 30% · 2: 0.35x / 1.00% / 0.75% / 35% ·
+3: 0.40x / 1.25% / 1.00% / 40% · 4: 0.50x / 1.50% / 1.25% / 45% · 5: 0.60x / 2.00% / 1.50% / 50%
+
+**Enfoques**
+1. Un trabajo de GitHub que arranca horas antes de la apertura, espera y opera todo el día (elegido: gratis y puntual).
+2. Una corrida programada por cada revisión: GitHub la retrasa horas y un minuto tarde ya quita la mitad de la ventaja.
+3. Servidor de paga: se deja para cuando haya dinero real.
+
+**Cómo queda cada pieza (decisiones de quien construye)**
+- El nivel se pide en `nivel.json`; el bot aplica cada `pedido` una sola vez, así un nivel que bajó solo no vuelve a subir.
+- Freno: medio tamaño si la caída pasa la mitad del límite, un cuarto si pasa el 75%. Afecta a las entradas nuevas.
+- Topes: 5x el capital por estrategia intradía; Hydra 3x en índices y petróleo y 1x en cripto (sobre su parte).
+- La señal se decide con el precio en vivo en el instante en que cierra la vela, no con la vela publicada.
+- Una ruptura que ocurrió con el bot apagado se da por perdida: no se persigue.
+- No opera intradía en días de Fed, feriados ni medias jornadas de NYSE, ni con un spread mayor a 2.5 puntos base.
+- Si el día pierde 3 veces el riesgo de ruptura + Noise, no abre más. En 11 años no pasó: es un seguro contra fallas.
+- Aprendizaje: compara los trades reales de cada estrategia con el backtest. Desde 30 trades, muy por debajo (z < -1.65)
+  baja a medio tamaño y (z < -2.33) a un cuarto. No cambia reglas ni sube el riesgo. Hydra conserva el suyo.
+- El stop siempre queda puesto en Capital.com: si GitHub se cae, la pérdida sigue limitada.
+- La cuenta queda ligada en la primera corrida; si las llaves llevan a otra cuenta, el bot se niega a operar.
+
+**No hace:** no opera dinero real (la dirección de la cuenta real no está en el código), no sube de nivel solo.

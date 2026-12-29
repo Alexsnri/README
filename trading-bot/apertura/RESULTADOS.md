@@ -153,6 +153,14 @@ posiciones de EURUSD que el dueño cerró a mano. El resto (~$1,460) es ganancia
 sube el dólar. Si saltaran todos los stops, la cuenta quedaría en ~$6,401 (+28%).
 En simulación, Hydra gana 40% o más en 15% de los periodos de 45 días hábiles y pierde en 43%.
 
+## El bot en vivo contra el backtest (`bot/tests/paridad.py`)
+El código que opera la cuenta corrió minuto a minuto sobre precios reales de US100 y se comparó con el simulador:
+- 2025, decidiendo con el precio del instante: 97% de las rupturas y 99% de los trades de Noise son los mismos
+  (ruptura +17.4R contra +17.5R; Noise +1.2R contra -0.9R).
+- 2025 y 2026, decidiendo con el cierre de la vela como el backtest: 97% a 100% iguales.
+- La prueba descubrió y corrigió un error: un corte de horario dejaba fuera un día del cálculo de Noise.
+Falta comprobar con la cuenta real de demo: rapidez, spread y tamaños mínimos de Capital.com.
+
 ## Límites
 - La ventaja depende de la ejecución a las 9:35, el momento más movido. El spread real de esa hora no está medido.
 - El scalper ya había probado otras rupturas en US100 2021-2026, así que ese tramo no es del todo virgen.

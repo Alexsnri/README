@@ -1,0 +1,80 @@
+# Bot Apertura en la SEGUNDA cuenta demo de Capital.com (la de Hydra no se toca).
+# GitHub atrasa los horarios hasta varias horas, así que un trabajo arranca desde temprano, espera la apertura de
+# Nueva York y opera hasta las 15:55 NY. Cada trabajo vive máximo 5.5 horas y le pasa la estafeta al siguiente.
+# El estado (STATUS.md, diario de trades) se guarda en la rama "apertura-state".
+name: Apertura bot
+
+on:
+  schedule:
+    - cron: "7,37 8-13 * * 1-5"      # el primero que llegue toma el día; los demás esperan su turno
+    - cron: "23,53 14-19 * * 1-5"    # respaldo si algo se cayó a media sesión
+    - cron: "11,41 20-22 * * 1-5"    # respaldo del cierre
+    - cron: "49 0,2,5 * * *"         # la parte de Hydra, después del cierre diario (00:00 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write                    # guardar el estado
+  actions: write                     # lanzar el siguiente trabajo
+
+concurrency:
+  group: apertura
+  cancel-in-progress: false
+
+jobs:
+  operar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install --quiet -r trading-bot/apertura/bot/requirements.txt
+
+      - name: Cargar estado anterior
+        run: |
+          mkdir -p state
+          # si la rama del estado existe, cargarla es obligatorio: arrancar sin estado duplicaría posiciones
+          set +e
+          git ls-remote --exit-code --heads origin apertura-state >/dev/null; r=$?
+          set -e
+          if [ "$r" = 0 ]; then
+            git fetch --quiet origin apertura-state
+            git archive FETCH_HEAD | tar -x -C state
+            test -f state/state.json
+          elif [ "$r" != 2 ]; then
+            echo "No pude consultar la rama del estado"; exit 1
+          fi
+
+      - name: Operar
+        id: operar
+        env:
+          APERTURA_API_KEY: ${{ secrets.APERTURA_API_KEY }}
+          APERTURA_IDENTIFIER: ${{ secrets.APERTURA_IDENTIFIER }}
+          APERTURA_API_PASSWORD: ${{ secrets.APERTURA_API_PASSWORD }}
+          # compara sin pasarle al bot las llaves de Hydra
+          MISMO_USUARIO: ${{ secrets.APERTURA_IDENTIFIER == secrets.CAPITAL_IDENTIFIER }}
+          STATE_DIR: ${{ github.workspace }}/state
+          PUBLICAR: ${{ github.workspace }}/trading-bot/apertura/bot/publicar.sh
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python trading-bot/apertura/bot/apertura.py
+
+      - name: Guardar estado
+        if: always()
+        env:
+          STATE_DIR: ${{ github.workspace }}/state
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: if [ -f state/state.json ]; then trading-bot/apertura/bot/publicar.sh; fi
+
+      - name: Lanzar el siguiente trabajo
+        if: always() && steps.operar.outputs.seguir == 'si'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ steps.operar.outcome }}" != success ]; then sleep 45; fi
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/apertura.yml/dispatches" -f ref="${{ github.ref_name }}"

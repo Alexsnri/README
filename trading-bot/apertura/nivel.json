@@ -1,0 +1,6 @@
+{
+  "nivel": 0,
+  "pedido": 1,
+  "fecha": "2026-12-29",
+  "nota": "Para cambiar de nivel: poner el nivel nuevo y sumar 1 a pedido. Se aplica en la siguiente corrida."
+}
