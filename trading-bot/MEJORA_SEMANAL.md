@@ -6,7 +6,7 @@ justifican, lo mejora. Este archivo es su manual: lo que puede y no puede hacer,
 ## Reglas que nunca se rompen
 
 1. **No tocar dinero real.** El bot opera la cuenta demo. Pasar a real lo decide sólo el dueño.
-2. **No subir el riesgo por operación por encima de lo probado** (3% por unidad, 35% total, 15% por tema) sin
+2. **No subir el riesgo por operación por encima de lo probado** (3% por unidad, 35% total, 15% por tema, tope de tamaño 4x índices+petróleo / 1x cripto) sin
    que pase todo el protocolo y el dueño lo apruebe.
 3. **No cerrar, abrir ni mover posiciones a mano** ni tocar las claves (secretos de GitHub).
 4. **Un solo cambio de estrategia por semana**, como máximo. Cambiar varias cosas a la vez impide saber cuál ayudó.
@@ -81,5 +81,5 @@ por operación, estado en un repositorio privado y API key nueva. Empezar en mod
 | dic-2026 | Objetivo de volatilidad de la cuenta | Menos caída pero 10 puntos menos de ganancia | No |
 | 19-dic-2026 | Ventana de aprendizaje 20 / 40 / 50 (hoy 30) | Con 1% de swap: 53.5% / 54.9% / 54.3% contra 54.6%; más rápida en 7-8 de 15; ninguna cumple | No |
 | 19-dic-2026 | Publicación de equity.json: GitHub disparaba el horario cada 4-6 h | Cada corrida ahora lanza la siguiente | Arreglado |
-| 26-dic-2026 | Tope de nocional en índices+petróleo y cripto (protección contra saltos) | Actual: en su peor momento llega a ~10x el capital en índices/cripto; un salto de −10% costaría hasta 120% de la cuenta. Tope 3x/1x: −10% costaría hasta 49%, pero el rendimiento baja de 54.6% a 42.3% (con 1% de swap) y la caída típica mejora de −61% a −55% | Decisión del dueño |
+| 26-dic-2026 | Tope de nocional en índices+petróleo y cripto (protección contra saltos) | Actual: en su peor momento llega a ~10x el capital en índices/cripto; un salto de −10% costaría hasta 120% de la cuenta. Tope 3x/1x: −10% costaría hasta 49%, pero el rendimiento baja de 54.6% a 42.3% (con 1% de swap) y la caída típica mejora de −61% a −55% | **Sí, 4x/1x** (el dueño lo eligió el 29-dic) |
 | 29-dic-2026 | Lote a pedido del dueño (15 arranques, 1% swap): freno por caída 15%/30%/sin freno; aprendizaje 0.5-1.5x, 0.25-2x, 0-1.5x; pirámide cada 1.5/2.5 ATR y 2/4 unidades; tope de saltos combinado con más riesgo total o por tema | Ninguna cumple: la mejor (freno desde 30%) es más rápida sólo en 9/15 y con más caída; subir el riesgo total o por tema no compensa el costo del tope de saltos (peor Sharpe) | No; la configuración actual queda como óptimo local |

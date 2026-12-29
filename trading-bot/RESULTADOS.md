@@ -166,7 +166,7 @@ caso medido en 15 arranques, con 1% de swap:
 | 2x / 0.5x | 22.7% | −55% | hasta 32% | hasta 64% |
 
 Saltos de −10% en un día ya ocurrieron (2008, marzo de 2020); de −20%, una vez (1987). Opción `notional_cap` en el
-backtest; no está en el bot hasta que el dueño elija.
+backtest. **Activado en el bot el 29-dic-2026 con 4x / 1x** (elección del dueño).
 
 **Hydra contra invertir en acciones (29-dic-2026, corregido: 2006-2025 en días hábiles; Hydra con 1% de swap):**
 

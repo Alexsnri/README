@@ -32,6 +32,13 @@ TIGHT_R, TIGHT_K = 5.0, 1.5
 # tope de riesgo inicial abierto por tema (todas las posiciones que ganan si el dólar sube cuentan como una sola apuesta)
 THEME_CAP_PCT = 15
 USD_BASE = {"USDJPY", "USDCAD"}
+# tope de tamaño total (nocional, en veces el capital) contra saltos de precio que brincan los stops
+NOTIONAL_CAP = {"riesgo": 4.0, "crypto": 1.0}
+
+
+def gap_group(name):
+    cls = next(c for n, _, c in MARKETS if n == name)
+    return "riesgo" if cls in ("index", "energy") else ("crypto" if cls == "crypto" else None)
 
 
 def theme(name, d):
@@ -309,8 +316,10 @@ def run():
         if info.status != "TRADEABLE" or last_bar.get(epic) == bar:
             continue    # mercado cerrado (se procesa al abrir) o vela ya procesada
         todo.append(dict(name=name, epic=epic, cls=cls, df=df, r=r, info=info, bar=bar))
+    prices = {p["market"]["epic"]: (p["market"]["bid"] + p["market"]["offer"]) / 2
+              for p in live.values() if p.get("market", {}).get("bid") and p["market"].get("offer")}
     ctx = dict(api=api, st=st, equity=equity, risk_pct=risk_pct, heat_pct=heat_pct, lev=lev,
-               brake=brake, n_mk=len(MARKETS), dry=dry)
+               brake=brake, n_mk=len(MARKETS), dry=dry, prices=prices)
 
     # 3) primero todas las salidas y stops, luego pirámides y al final entradas (mismo orden que el backtest)
     for m in todo:
@@ -525,6 +534,16 @@ def open_position(ctx, code, d, group=None, unit=1):
     dist = STRATS[code][1] * r.atr
     size = risk_usd / (dist * info.vpp)
     size = min(size, equity * ctx["lev"] / max(1, ctx["n_mk"] / 4) / (price * info.vpp))
+    g = gap_group(name)
+    room = None
+    if g:
+        used = sum(t["size"] * ctx.get("prices", {}).get(t["epic"], t["entry"]) * t["vpp"]
+                   for t in st.d["positions"].values() if gap_group(t["name"]) == g)
+        room = NOTIONAL_CAP[g] * equity - used
+        if room <= 0:
+            log(f"{what}: señal ignorada, el tope de tamaño de {g} ({NOTIONAL_CAP[g]:g}x el capital) está lleno")
+            return False
+        size = min(size, room / (price * info.vpp))
     size = info.round_size(size)
     if size < info.min_size:
         if info.min_size * dist * info.vpp <= risk_usd * 1.5:
@@ -532,6 +551,9 @@ def open_position(ctx, code, d, group=None, unit=1):
         else:
             log(f"{what}: el tamaño mínimo arriesga demasiado, se omite")
             return False
+    if room is not None and size * price * info.vpp > room * 1.001:
+        log(f"{what}: el tamaño mínimo rebasa el tope de tamaño de {g}, se omite")
+        return False
     stop = round(price - d * dist, info.decimals)
     real_risk = size * dist * info.vpp
     txt = f"{what} {'COMPRA' if d == 1 else 'VENTA'} tamaño {size} a ~{price} stop {stop} riesgo ${real_risk:,.2f} (x{m:.2f})"

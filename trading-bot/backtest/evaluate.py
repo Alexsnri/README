@@ -17,7 +17,7 @@ from backtest import UNIVERSE, indicators, load, run, np, pd  # noqa: E402
 
 # configuración que corre hoy en el bot (modo turbo de hydra_capital.py); mantener sincronizada
 BASE_RISK, BASE_HEAT, BASE_LEV = 0.03, 0.35, 40
-BASE_OPTS = {"pyramid": (2.0, 3), "theme_cap": 0.15, "tight_trail": (5, 1.5)}
+BASE_OPTS = {"pyramid": (2.0, 3), "theme_cap": 0.15, "tight_trail": (5, 1.5), "notional_cap": {"riesgo": 4.0, "crypto": 1.0}}
 STARTS = [f"{y}-01-01" for y in range(2006, 2021)]
 COSTS = (0.0, 0.01)
 DATA = {}
