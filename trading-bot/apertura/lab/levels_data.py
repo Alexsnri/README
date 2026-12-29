@@ -20,6 +20,9 @@ for tag, mult in (("", 1.25), ("_caro", 2.5)):
         t, d = trades(kind, X, tr, MARKETS["US100"][1] * mult * 1e-4, prep, ix)
         q = ~days[d].isin(FOMC)
         t, d = t[q], d[q]
+        if k == "noise" and not tag:                 # menor stop del día (2 ATR), para el tope de tamaño
+            j = t[:, 2].astype(int)
+            D["stopn"] = pd.Series(2 * prep[4][d, (j - 1) // 5] / X[d, j, 0], days[d]).groupby(level=0).min()
         D[k + tag] = pd.Series(t[:, 0], days[d]).groupby(level=0).sum()
         if k == "orb" and not tag:
             e = X[d, t[:, 2].astype(int), 0]
@@ -35,8 +38,9 @@ c, _ = hy.run({k: v for k, v in data.items() if k != "BTC-USD"}, risk=.03, max_h
 D["hydra_sinbtc"] = c.pct_change().groupby(c.index.normalize()).sum()
 D = pd.DataFrame(D)
 D = D[(D.index >= "2015-01-01") & (D.index <= "2026-11-13") & (D.index.weekday < 5)]
-D["stop"] = D["stop"].fillna(1)
+D["stop"], D["stopn"] = D["stop"].fillna(1), D["stopn"].fillna(1)
 D = D.fillna(0)
 D.to_pickle(sys.argv[3])
-print(D.drop(columns="stop").apply(lambda x: round(x.mean() / x.std() * 252 ** .5, 2)).to_dict())
+print(D.drop(columns=["stop", "stopn"]).apply(lambda x: round(x.mean() / x.std() * 252 ** .5, 2)).to_dict())
 print("stop % (cuantiles 5/25/50):", (D.stop[D.stop < 1] * 100).quantile([.05, .25, .5]).round(3).tolist())
+print("stop noise % (5/25/50):", (D.stopn[D.stopn < 1] * 100).quantile([.05, .25, .5]).round(3).tolist())

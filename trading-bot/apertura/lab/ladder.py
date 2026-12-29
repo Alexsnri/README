@@ -8,7 +8,7 @@ from levels import CAPS, D, SCN, paths, rets
 from numba import njit, prange
 
 #        Hydra, ruptura por trade, Noise por trade
-LV = [(.10, .0025, .0), (.20, .005, .0025), (.30, .0075, .005), (.40, .010, .0075), (.50, .015, .010)]
+LV = [(.30, .0075, .005), (.35, .010, .0075), (.40, .0125, .010), (.50, .015, .0125), (.60, .020, .015)]
 yr = D.index.year.to_numpy()
 n = len(D)
 SCN["solo 2023-2026"] = ("", "", (1, 1, 1), np.nonzero(yr[:-20] >= 2023)[0])

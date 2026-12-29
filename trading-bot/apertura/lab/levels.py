@@ -8,8 +8,8 @@ import pandas as pd
 from numba import njit, prange
 
 D = pd.read_pickle(sys.argv[1])
-CAP = 6.0             # nocional máximo de la ruptura, en veces el capital
-CAPS = [.10, .20, .30, .40, .50]
+CAP = 5.0             # nocional máximo por estrategia intradía, en veces el capital
+CAPS = [.30, .35, .40, .45, .50]
 n = len(D)
 yr = D.index.year.to_numpy()
 ALL = np.arange(n - 20)
@@ -24,7 +24,8 @@ def rets(scn, h, f, z):
     a, b, k, _ = SCN[scn]
     H, O, Z = D["hydra" + a].to_numpy(), D["orb" + b].to_numpy(), D["noise" + b].to_numpy()
     fe = np.minimum(f, CAP * D["stop"].to_numpy())             # con stop muy corto, el límite de tamaño baja el riesgo
-    x = [h * H, fe * O, z * Z]
+    ze = np.minimum(z, CAP * D["stopn"].to_numpy())
+    x = [h * H, fe * O, ze * Z]
     return sum(v - (1 - q) * v.mean() for v, q in zip(x, k))
 
 
@@ -56,14 +57,14 @@ def blocks(N, seed):
 
 if __name__ == "__main__":
     B = blocks(1500, 0)
-    H, F, Z = [0, .1, .2, .3, .4, .5, .6, .8, 1.0], [0, .0025, .005, .0075, .01, .015, .02, .025, .03], [0, .0025, .005, .01, .015]
+    H, F, Z = [.2, .3, .4, .5, .6, .8, 1.0], [.005, .0075, .01, .0125, .015, .02, .03], [.0025, .005, .0075, .01, .0125, .015, .02]
     rows = []
     for h, f, z in itertools.product(H, F, Z):
         if not (h or f or z):
             continue
         X = {s: rets(s, h, f, z) for s in SCN}
         for lim in CAPS:
-            for br in (0, 1):
+            for br in (1,):
                 r = {s: paths(X[s], B[s], lim, br) for s in SCN}
                 rows.append((lim, br, h, f, z, np.mean([np.median(v[:, 2]) for v in r.values()]),
                              np.mean([(v[:, 3] > lim).mean() for v in r.values()]), max((v[:, 3] > lim).mean() for v in r.values())))
@@ -71,7 +72,7 @@ if __name__ == "__main__":
     ok = R[(R.p_prom <= .05) & (R.p_peor <= .10)]
     pd.set_option("display.width", 200)
     for lim in CAPS:
-        for br in (0, 1):
+        for br in (1,):
             print(f"\nlímite {lim:.0%} freno={br}")
             print(ok[(ok.lim == lim) & (ok.freno == br)].nlargest(6, "anual").round(4).to_string(index=False))
     R.to_pickle(sys.argv[2])

@@ -65,37 +65,57 @@ correlación diaria entre Hydra y la ruptura es -0.03.
   de las ventanas de ese largo ganan 46% o más; la mediana gana 2% y 46% pierden.
 - No modela márgenes, saltos de precio ni liquidación del bróker, que empeoran los casos de más riesgo.
 
-## Los 5 niveles (`lab/levels.py`, `lab/ladder.py`)
-Una sola cuenta con tres estrategias: Hydra a escala, ruptura US100 y Noise Area US100. Se buscó la mezcla de mayor
-crecimiento con probabilidad de pasar el límite de caída a 3 años <= 5% promedio y <= 10% en el peor escenario, y
-después se redondeó a una escalera pareja. 10,000 trayectorias de 3 años por nivel y escenario.
+## Los 5 niveles, versión 2 (`lab/levels.py`, `lab/probs.py`, `lab/ladder.py`)
+El dueño pidió que el nivel 3 anterior sea el nuevo nivel 1 y que el 5 no pase de 50% de caída. Una sola cuenta con Hydra a
+escala, ruptura US100 y Noise Area US100. 20,000 años simulados por nivel y escenario.
 
-| Nivel | Hydra | Ruptura | Noise | Límite | Mediana anual | Con media ventaja | Solo 2023-2026 | Sin ventaja | Caída típica | Repetición 2015-2026 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 0.1x | 0.25% | - | 10% | +10% | +4% | +10% | -2% | 5% | +10% anual, caída 7% |
-| 2 | 0.2x | 0.50% | 0.25% | 20% | +26% | +8% | +22% | -5% | 11% | +26%, 14% |
-| 3 | 0.3x | 0.75% | 0.50% | 30% | +43% | +12% | +34% | -8% | 16% | +42%, 20% |
-| 4 | 0.4x | 1.00% | 0.75% | 40% | +59% | +15% | +46% | -12% | 21% | +61%, 26% |
-| 5 | 0.5x | 1.50% | 1.00% | 50% | +77% | +17% | +59% | -17% | 27% | +80%, 34% |
+| Nivel | Hydra | Ruptura | Noise | Límite | Mediana anual | Media ventaja | Solo 2023-2026 | Sin ventaja | Repetición 2015-2026 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0.30x | 0.75% | 0.50% | 30% | +42% | +12% | +34% | -8% | +42% anual, caída 20% |
+| 2 | 0.35x | 1.00% | 0.75% | 35% | +55% | +14% | +41% | -11% | +55%, 25% |
+| 3 | 0.40x | 1.25% | 1.00% | 40% | +68% | +16% | +50% | -13% | +73%, 30% |
+| 4 | 0.50x | 1.50% | 1.25% | 45% | +82% | +18% | +62% | -16% | +90%, 35% |
+| 5 | 0.60x | 2.00% | 1.50% | 50% | +94% | +18% | +76% | -19% | +92%, 39% |
 
-Probabilidad de pasar 50% de caída en el nivel 5 a 3 años: 0.1% con la historia completa, 2.1% con media ventaja y 24%
-si no hubiera ninguna ventaja.
+Probabilidades en un año (historia completa / media ventaja). La caída se mide desde el pico, al cierre del día.
 
-- **Freno:** a la mitad del límite de caída opera a medio tamaño; al 75% del límite, a un cuarto.
-- **Topes de tamaño:** ruptura 6x el capital; Hydra (a escala 1x) 3x en índices y petróleo y 1x en cripto. Con ellos, un salto de
-  -20% en índices y -30% en cripto costaría a Hydra hasta 95% a escala 1x, o sea unos 48% en el nivel 5.
-- **Subir:** cada mes, si la cuenta va ganando desde que entró al nivel y la caída es menor a la mitad del límite.
-  **Bajar:** si la caída pasa del 75% del límite de su nivel.
-- Escalera mensual con $5,000, mediana a 3 años: $20,700 (historia), $5,600 (media ventaja), $15,900 (2023-2026),
-  $4,300 (sin ventaja).
+| Nivel | Caída mediana | Cae 30% o más | Cae 40% o más | Baja 10% del capital inicial | Baja 20% del inicial | Termina perdiendo | Termina 20% abajo o peor | Termina en su punto más bajo* |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 16% / 19% | 0% / 0.1% | 0% / 0% | 23% / 43% | 2% / 9% | 10% / 33% | 0.6% / 4% | 11% / 19% |
+| 2 | 19% / 23% | 0.7% / 5% | 0% / 0% | 30% / 52% | 6% / 19% | 10% / 34% | 1.4% / 8% | 10% / 17% |
+| 3 | 22% / 27% | 7% / 27% | 0% / 0.1% | 36% / 58% | 10% / 26% | 10% / 35% | 2.2% / 12% | 9% / 16% |
+| 4 | 26% / 30% | 22% / 51% | 0.2% / 2.5% | 42% / 63% | 15% / 34% | 10% / 35% | 2.9% / 16% | 8% / 15% |
+| 5 | 29% / 34% | 44% / 74% | 4% / 17% | 48% / 68% | 20% / 41% | 11% / 37% | 3.8% / 19% | 7% / 15% |
 
-**Lo que no pasó:** la misma regla de ruptura en la apertura local de otros mercados (Londres, Fráncfort, París, Tokio,
-COMEX, 8:30 NY; 16 combinaciones) solo salió positiva, sin significancia, en Tokio. La ventaja es específica de US100, lo
-que aumenta la probabilidad de que sea suerte. Tampoco pasaron 14 variantes diarias (cambio de mes, noche, media de 200,
-víspera de Fed): Sharpe máximo 0.40 hasta 2022 después de financiamiento.
+*A 2 puntos o menos de su caída máxima, siendo esta igual o mayor a la mediana.
+Pasar 50% de caída en 3 años, nivel 5: 0.1% / 4.5%; sin ninguna ventaja, 39%.
 
-**Límites:** el freno supone reducir las posiciones al momento; las caídas se miden al cierre del día y dentro del día
-pueden ser mayores; Hydra se ajustó con estos mismos años; Noise Area se debilitó en 2023-2026.
+- **Freno:** a la mitad del límite opera a medio tamaño; al 75% del límite, a un cuarto.
+- **Topes de tamaño:** 5x el capital por estrategia intradía; Hydra (a 1x) 3x en índices y petróleo y 1x en cripto.
+- **Subir:** cada mes, si va ganando desde que entró al nivel y la caída es menor a la mitad del límite. **Bajar:** al 75%.
+- Escalera mensual con $5,000, mediana a 3 años: $28,200; $6,300 con media ventaja; $20,800 en 2023-2026; $4,000 sin ventaja.
+- Con media ventaja el nivel 5 no gana más que el 4 (+18% ambos) y cae más: el 4 es el techo sensato.
+
+## Mejoras probadas que NO pasaron
+Se adoptaban si subían el Sharpe 2015-2022 y ganaban en 5 de 8 años. Ninguna lo logró.
+- Ruptura (5): más riesgo con rango angosto, dos salidas, confirmar con US500, ajustar por volatilidad alta o baja.
+- Noise (6): promedio de variantes, confirmar con US500, tendencia diaria, volatilidad alta o baja, solo la primera señal.
+- Repartir entre variantes vecinas (Noise 4, 8 y 24; ruptura 2, 3 y 6; Hydra rápida, lenta y promedio): igual o peor. Todas
+  las variantes intradía ganan, lo que indica que el resultado no depende de un parámetro afortunado.
+- Noise en la apertura local de DAX, FTSE, CAC, Nikkei, oro, petróleo y BTC: negativo en los 7 hasta 2022.
+- Hydra (7): quitar piezas, fuerza relativa, volatilidad objetivo. La versión actual queda igual o mejor en general, y su Sharpe es
+  estable: 0.85 (2006-14), 0.84 (2015-22), 0.88 (2023+).
+- Tendencias en 11 materias primas: Sharpe de -0.46 en 2015-22. Un cálculo independiente también da negativo.
+- La ruptura en la apertura local de otros mercados (16 combinaciones) y 14 variantes diarias tampoco pasaron.
+
+**Error corregido:** una primera versión de "promedio de variantes" daba Sharpe 1.87 porque borraba los días en que alguna
+variante no operó, información que solo se conoce al final del día. Corregido da 1.47, sin mejora.
+
+## Hydra en vivo (26 oct a 29 dic 2026)
++46%. Bajó 10.4% del capital inicial y 17.6% desde su pico. Trades cerrados: +$832 netos, de los cuales $1,006 vienen de 4
+posiciones de EURUSD que el dueño cerró a mano. El resto (~$1,460) es ganancia abierta, y 8 de las 9 posiciones apuestan a que
+sube el dólar. Si saltaran todos los stops, la cuenta quedaría en ~$6,401 (+28%).
+En simulación, Hydra gana 40% o más en 15% de los periodos de 45 días hábiles y pierde en 43%.
 
 ## Límites
 - La ventaja depende de la ejecución a las 9:35, el momento más movido. El spread real de esa hora no está medido.

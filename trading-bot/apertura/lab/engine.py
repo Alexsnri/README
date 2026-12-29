@@ -162,7 +162,7 @@ def noise_prep(X, days):
 
 
 @njit(cache=True)
-def noise(X, tr, spb, m, k_atr, up0, dn0, sig, tw, atr, out):
+def noise(X, tr, spb, m, k_atr, up0, dn0, sig, tw, atr, out, off=0):
     out[:] = np.nan
     for r in range(X.shape[0]):
         pos, e, sd, stop, j0, n = 0, 0.0, 1.0, 0.0, 0, 0
@@ -183,7 +183,7 @@ def noise(X, tr, spb, m, k_atr, up0, dn0, sig, tw, atr, out):
                     out[r * 12 + n] = np.array([pos * (px - e) / sd, pos, j0, j])
                     n += 1
                     pos = 0
-            if j % 30 or j >= FLAT or n >= 12:
+            if (j - off) % 30 or j >= FLAT or n >= 12:
                 continue
             i = j - 1                      # último cierre conocido al abrir el minuto j
             if not sig[r, i] == sig[r, i]:
