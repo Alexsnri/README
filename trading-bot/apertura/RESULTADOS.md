@@ -40,6 +40,9 @@ días de Fed. Un trade al día como máximo.
 | Dirección al azar | entre -0.010R y -0.001R |
 
 ## ¿Se puede +1000% al año? (`lab/growth.py`, `lab/pyramid.py`)
+**Corrección:** esta tabla supone que los dos bots operan sobre el mismo capital (una sola cuenta). En dos cuentas
+separadas el rendimiento conjunto es aproximadamente el promedio, no la suma. Los 5 niveles de abajo la sustituyen.
+
 20,000 años simulados con bloques de 20 días de 2015-2026. "Hydra 1x" = modo Turbo actual con 1% de swap. La
 correlación diaria entre Hydra y la ruptura es -0.03.
 
@@ -61,6 +64,38 @@ correlación diaria entre Hydra y la ruptura es -0.03.
 - Hydra en vivo: +46% en 65 días, con caída máxima de 17.6% (5,440 a 4,480, 1 al 9 de noviembre). En el backtest, 12%
   de las ventanas de ese largo ganan 46% o más; la mediana gana 2% y 46% pierden.
 - No modela márgenes, saltos de precio ni liquidación del bróker, que empeoran los casos de más riesgo.
+
+## Los 5 niveles (`lab/levels.py`, `lab/ladder.py`)
+Una sola cuenta con tres estrategias: Hydra a escala, ruptura US100 y Noise Area US100. Se buscó la mezcla de mayor
+crecimiento con probabilidad de pasar el límite de caída a 3 años <= 5% promedio y <= 10% en el peor escenario, y
+después se redondeó a una escalera pareja. 10,000 trayectorias de 3 años por nivel y escenario.
+
+| Nivel | Hydra | Ruptura | Noise | Límite | Mediana anual | Con media ventaja | Solo 2023-2026 | Sin ventaja | Caída típica | Repetición 2015-2026 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0.1x | 0.25% | - | 10% | +10% | +4% | +10% | -2% | 5% | +10% anual, caída 7% |
+| 2 | 0.2x | 0.50% | 0.25% | 20% | +26% | +8% | +22% | -5% | 11% | +26%, 14% |
+| 3 | 0.3x | 0.75% | 0.50% | 30% | +43% | +12% | +34% | -8% | 16% | +42%, 20% |
+| 4 | 0.4x | 1.00% | 0.75% | 40% | +59% | +15% | +46% | -12% | 21% | +61%, 26% |
+| 5 | 0.5x | 1.50% | 1.00% | 50% | +77% | +17% | +59% | -17% | 27% | +80%, 34% |
+
+Probabilidad de pasar 50% de caída en el nivel 5 a 3 años: 0.1% con la historia completa, 2.1% con media ventaja y 24%
+si no hubiera ninguna ventaja.
+
+- **Freno:** a la mitad del límite de caída opera a medio tamaño; al 75% del límite, a un cuarto.
+- **Topes de tamaño:** ruptura 6x el capital; Hydra (a escala 1x) 3x en índices y petróleo y 1x en cripto. Con ellos, un salto de
+  -20% en índices y -30% en cripto costaría a Hydra hasta 95% a escala 1x, o sea unos 48% en el nivel 5.
+- **Subir:** cada mes, si la cuenta va ganando desde que entró al nivel y la caída es menor a la mitad del límite.
+  **Bajar:** si la caída pasa del 75% del límite de su nivel.
+- Escalera mensual con $5,000, mediana a 3 años: $20,700 (historia), $5,600 (media ventaja), $15,900 (2023-2026),
+  $4,300 (sin ventaja).
+
+**Lo que no pasó:** la misma regla de ruptura en la apertura local de otros mercados (Londres, Fráncfort, París, Tokio,
+COMEX, 8:30 NY; 16 combinaciones) solo salió positiva, sin significancia, en Tokio. La ventaja es específica de US100, lo
+que aumenta la probabilidad de que sea suerte. Tampoco pasaron 14 variantes diarias (cambio de mes, noche, media de 200,
+víspera de Fed): Sharpe máximo 0.40 hasta 2022 después de financiamiento.
+
+**Límites:** el freno supone reducir las posiciones al momento; las caídas se miden al cierre del día y dentro del día
+pueden ser mayores; Hydra se ajustó con estos mismos años; Noise Area se debilitó en 2023-2026.
 
 ## Límites
 - La ventaja depende de la ejecución a las 9:35, el momento más movido. El spread real de esa hora no está medido.
