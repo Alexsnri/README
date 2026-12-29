@@ -41,3 +41,10 @@ No sube el riesgo para recuperar pérdidas. No opera dinero real. No toca la cue
 
 Aviso: el scalper ya vio US100, US500, oro, EURUSD, GBPUSD y BTC de 2021 a 2026, así que para esos mercados el
 examen no es del todo virgen. Para Noise Area en US100, lo realmente nuevo es 2015-2020.
+
+## Fijado antes de abrir el examen (solo con datos 2015-2022)
+- Candidatos: **ORB US100** (9:00-9:30, entrada al cierre de vela de 5 min, stop al otro lado, stop a la entrada en
+  +1R, salida al cierre, sin filtro de tendencia), **Noise US100** (m 1.0, 2 ATR) y **Noise US500** (m 1.0, 3 ATR).
+  Los tres son del mismo grupo (índices de EE. UU.); ninguna divisa, metal, petróleo o cripto pasó.
+- Sin entrada contraria. No opera en días de Fed; sí en días de empleo.
+- A 1% por trade la caída en desarrollo fue de 29-34%, arriba del tope de 25%: se examina también a 0.5%.
