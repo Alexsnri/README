@@ -1,6 +1,6 @@
 # Bot Apertura: diseño y reglas del backtest
 
-Estado: el dueño vio los resultados y aprobó construirlo el 2026-12-29, empezando en el nivel 0 (ver "El bot", al final).
+Estado: el dueño vio los resultados y aprobó construirlo el 2026-12-29, empezando en el nivel 0; después pidió empezar en el 3 (ver "El bot", al final).
 
 ## Qué y para qué
 Bot intradía para Capital.com (cuenta demo nueva de $5,000, aparte de Hydra) que opera la ruptura del rango de
@@ -53,7 +53,7 @@ examen no es del todo virgen. Para Noise Area en US100, lo realmente nuevo es 20
 Segunda cuenta demo de $5,000. Una sola cuenta con tres partes: Hydra a escala, ruptura US100 y Noise Area US100.
 
 **Decidido por el dueño**
-- Empieza en el nivel 0. **Solo sube cuando el dueño lo pide**; el bot nunca sube solo.
+- Empieza en el nivel 3, por decisión del dueño (2026-12-29; el plan original era el nivel 0). **Solo sube cuando el dueño lo pide**; el bot nunca sube solo.
 - La cuenta y las llaves de Hydra no se tocan. Las llaves van en secretos de GitHub con nombres propios.
 - Baja un nivel solo, como protección, si la caída llega al 75% del límite de su nivel.
 

@@ -278,6 +278,17 @@ def _():
     assert b.d["nivel"] == 3
 
 
+@caso("cuenta nueva con el nivel.json del repositorio: arranca en ese nivel y con su riesgo")
+def _():
+    real = json.load(open(A.HERE + "/../nivel.json"))
+    b, c = nuevo(nivel=real["nivel"])
+    assert b.d["nivel"] == real["nivel"]
+    dia(b, c)
+    x, r = rupturas(c)[0], R.NIVELES[real["nivel"]][1]
+    esp = min(5000 * r / x["dist"], 5000 * R.CAP_NOCIONAL / x["level"])      # rango angosto: manda el tope de 5x
+    assert abs(x["size"] / esp - 1) < .02, (x, esp)
+
+
 @caso("freno y aprendizaje: reducen el tamaño, nunca lo suben")
 def _():
     assert [R.freno(x, .2) for x in (0, .1, .11, .15, .16)] == [1, 1, .5, .5, .25]
