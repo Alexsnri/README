@@ -58,10 +58,7 @@ por operación, estado en un repositorio privado y API key nueva. Empezar en mod
   en un hueco de índices (fin de semana o noche) o de BTC, la pérdida depende del nocional, no del stop. Probar un
   tope de nocional por tema "riesgo" y cripto (p. ej. 1-2x el capital) con huecos simulados en el backtest (1987: −20%
   en un día; mar-2020: −12%), y medir cuánto rendimiento cuesta.
-- Límites del aprendizaje (tope 0.25x-1.5x, mínimo 8 trades). La ventana ya se probó (19-dic): 30 se queda.
 - Salida de la estrategia RSI(2): máximo de días y salida sobre la SMA5.
-- Distancia de la pirámide (2 ATR) y número de unidades (3), ahora con tope por tema y stop pegado.
-- Freno por caída (hoy: mitad de riesgo con más de 20% de caída).
 - Semáforo de "listo para dinero real" en `STATUS.md`.
 
 ## Bitácora (todo lo probado)
@@ -85,3 +82,4 @@ por operación, estado en un repositorio privado y API key nueva. Empezar en mod
 | 19-dic-2026 | Ventana de aprendizaje 20 / 40 / 50 (hoy 30) | Con 1% de swap: 53.5% / 54.9% / 54.3% contra 54.6%; más rápida en 7-8 de 15; ninguna cumple | No |
 | 19-dic-2026 | Publicación de equity.json: GitHub disparaba el horario cada 4-6 h | Cada corrida ahora lanza la siguiente | Arreglado |
 | 26-dic-2026 | Tope de nocional en índices+petróleo y cripto (protección contra saltos) | Actual: en su peor momento llega a ~10x el capital en índices/cripto; un salto de −10% costaría hasta 120% de la cuenta. Tope 3x/1x: −10% costaría hasta 49%, pero el rendimiento baja de 54.6% a 42.3% (con 1% de swap) y la caída típica mejora de −61% a −55% | Decisión del dueño |
+| 29-dic-2026 | Lote a pedido del dueño (15 arranques, 1% swap): freno por caída 15%/30%/sin freno; aprendizaje 0.5-1.5x, 0.25-2x, 0-1.5x; pirámide cada 1.5/2.5 ATR y 2/4 unidades; tope de saltos combinado con más riesgo total o por tema | Ninguna cumple: la mejor (freno desde 30%) es más rápida sólo en 9/15 y con más caída; subir el riesgo total o por tema no compensa el costo del tope de saltos (peor Sharpe) | No; la configuración actual queda como óptimo local |

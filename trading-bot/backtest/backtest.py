@@ -80,13 +80,13 @@ class Learner:
     """Aprendizaje adaptativo: cada brazo (estrategia x símbolo) recibe un multiplicador de riesgo
     según la expectativa de sus últimos N trades en múltiplos de R. Nunca llega a cero (sigue
     explorando con poco riesgo) y nunca pasa de 1.5x (para no apostar de más a una racha)."""
-    def __init__(self, window=30, min_trades=8):
-        self.hist, self.window, self.min_trades = {}, window, min_trades
+    def __init__(self, window=30, min_trades=8, lo=0.25, hi=1.5):
+        self.hist, self.window, self.min_trades, self.lo, self.hi = {}, window, min_trades, lo, hi
     def mult(self, arm):
         h = self.hist.get(arm, [])[-self.window:]
         if len(h) < self.min_trades: return 1.0
         e = np.mean(h)
-        return float(np.clip(1 + e, 0.25, 1.5))
+        return float(np.clip(1 + e, self.lo, self.hi))
     def update(self, arm, r_mult):
         self.hist.setdefault(arm, []).append(r_mult)
 
