@@ -168,23 +168,24 @@ caso medido en 15 arranques, con 1% de swap:
 Saltos de −10% en un día ya ocurrieron (2008, marzo de 2020); de −20%, una vez (1987). Opción `notional_cap` en el
 backtest; no está en el bot hasta que el dueño elija.
 
-**Hydra contra invertir en acciones (29-dic-2026, 2006-2025, una sola trayectoria, Hydra con 1% de swap):**
+**Hydra contra invertir en acciones (29-dic-2026, corregido: 2006-2025 en días hábiles; Hydra con 1% de swap):**
+
+Una primera versión de esta tabla contaba los fines de semana de bitcoin como días de mercado y subestimaba todas las
+ganancias anuales; ésta es la corregida.
 
 | Estrategia | Anual | Caída máx. | Sharpe | Peor año | 1M MXN / 1M USD con 5,000 MXN al mes (mediana) |
 |---|---|---|---|---|---|
-| S&P 500 comprar y mantener | 8.2% | −55% | 0.55 | −37% | 8 / 38 años |
-| Nasdaq 100 | 11.5% | −53% | 0.67 | −42% | 7 / 30 años |
-| S&P 500 apalancado 2x | 11.1% | −84% | 0.48 | −67% | 6 / 28 años |
-| Momentum dual (acciones/bonos) | 7.4% | −34% | 0.57 | −22% | 8.5 / 42 años |
-| Rotación de sectores | 7.6% | −32% | 0.60 | −9% | 8.5 / 41 años |
-| Hydra actual | 41.8% | −61% | 0.94 | −30% | 3.2 / 11 años |
-| Hydra tope 5x/1.5x | 35.5% | −59% | 0.86 | −36% | 3.4 / 12 años |
-| Hydra tope 4x/1x | 34.6% | −58% | 0.86 | −26% | 3.5 / 12.6 años |
-| **50% Hydra actual + 50% S&P 500** | **28.0%** | **−38%** | **1.02** | **−12%** | **4.3 / 15 años** |
-| 70% Hydra actual + 30% S&P 500 | 34.4% | −48% | 0.98 | −19% | 3.9 / 13 años |
+| S&P 500 comprar y mantener | 10.8% | −55% | 0.62 | −37% | 7.2 / 32 años |
+| La empresa más grande de EE.UU. al cierre de cada año (Exxon, Apple, Microsoft) | 17.3% | −37% | 0.70 | −26% | 5.7 / 22.5 años |
+| Hydra actual | 58.5% | −61% | 1.06 | −30% | 2.7 / 8.6 años |
+| Hydra tope 4x/1x | 48.0% | −58% | 0.97 | −26% | 3.0 / 10.2 años |
+| 50% Hydra 4x/1x + 50% la más grande | 37.7% | −35% | 1.13 | −10% | 3.8 / 12.7 años |
+| 50% Hydra 4x/1x + 50% S&P 500 | 33.3% | −38% | 1.08 | −10% | 4.1 / 14 años |
+| 50% Hydra actual + 50% S&P 500 | 38.5% | −38% | 1.15 | −12% | 3.8 / 12.5 años |
 
-Hydra le gana a todas las estrategias de acciones en rendimiento y en Sharpe. La mezcla con el S&P 500 tiene la mejor
-relación riesgo-beneficio: el S&P y Hydra se mueven distinto, así que juntos caen mucho menos.
+La estrategia de "la número uno" le ganó al S&P 500 en 2006-2025 gracias a la era de Apple, pero los estudios de
+largo plazo de Research Affiliates (Arnott) encuentran que la empresa más grande suele quedar por debajo del mercado
+en la década siguiente; en 2026 la número uno (Nvidia) va −27%.
 
 **Pendiente:** registrar el precio real de cierre cuando salta un stop (hoy se anota el nivel del stop) y los swaps
 por posición; requiere verificar los campos de `/history/transactions` con la cuenta.
