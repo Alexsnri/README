@@ -153,6 +153,22 @@ posiciones de EURUSD que el dueño cerró a mano. El resto (~$1,460) es ganancia
 sube el dólar. Si saltaran todos los stops, la cuenta quedaría en ~$6,401 (+28%).
 En simulación, Hydra gana 40% o más en 15% de los periodos de 45 días hábiles y pierde en 43%.
 
+## ¿Se puede ganar 1% o más al día? (scalping, metas diarias, fallas de precio)
+Pregunta del 2026-12-29. Reglas de selección escritas antes: elegir con 2015-2022 (t > 3, 6 de 8 años), confirmar con 2023-2026.
+- Cuentas: 0.55% diario compuesto = +300% anual; 1% = +1,127%; 1.5% = +4,160%.
+- `scalp.py`: 17,170 combinaciones (15 mercados, velas de 1 a 30 min, 8 señales a favor y en contra), 548 millones de trades.
+  Antes de costos ganan ~50% (moneda al aire). Después de costos, 0% de las de 1 y 2 min y 6% de las de 30 min.
+  Pasan 8, todas la misma idea: US100/US500 lejos de su promedio del día, a favor, 15-30 min; es casi lo que ya hace Noise.
+- `adelanto.py`: un mercado sí avisa a otro (174 de 1,700 pruebas con t > 3 antes de costos), pero por centésimas de punto base;
+  0 después de costos. Por hora del día, 4 de 620 pasan: divisas a las 16:30-18:00 NY; coinciden con el ensanchamiento del
+  spread en el cambio de día (los datos solo traen precio de venta), así que no se pueden cobrar.
+- `metas.py`: agrandar la mezcla del nivel 2 (sin freno) hasta promediar la meta. Con 0.55% diario: caída típica 43%; con 1%: 67%
+  y 92% de probabilidad de caer a la mitad o más; con 1.5%: 85%. Hace falta Sharpe 3.3 / 4.8 / 6.0 para lograrlo con caída de 20%
+  (la mezcla tiene ~1.5). Doblar tras perder cumple 1.5% el 97-98% de los días y termina el año perdiendo 96-98% de las veces.
+- `meta_dia.py`: cerrar la ruptura al llegar a la meta empeora: de 0.107R por trade (cierre del día) a 0.076R (+3R) y 0.006R (+1R).
+- Fallas de precio: los términos de Capital.com (8.12) tratan como abuso explotar cotizaciones erróneas o retrasos y permiten
+  quitar las ganancias y suspender la cuenta. Descartado.
+
 ## El bot en vivo contra el backtest (`bot/tests/paridad.py`)
 El código que opera la cuenta corrió minuto a minuto sobre precios reales de US100 y se comparó con el simulador:
 - 2025, decidiendo con el precio del instante: 97% de las rupturas y 99% de los trades de Noise son los mismos
