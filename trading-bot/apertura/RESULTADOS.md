@@ -39,6 +39,29 @@ días de Fed. Un trade al día como máximo.
 | Spread x3 y 1 punto base extra | **-0.006R** |
 | Dirección al azar | entre -0.010R y -0.001R |
 
+## ¿Se puede +1000% al año? (`lab/growth.py`, `lab/pyramid.py`)
+20,000 años simulados con bloques de 20 días de 2015-2026. "Hydra 1x" = modo Turbo actual con 1% de swap. La
+correlación diaria entre Hydra y la ruptura es -0.03.
+
+| Hydra | Ruptura por trade | Mediana anual | Con media ventaja | Caída típica | Prob. de caer 50% | Prob. de +1000% |
+|---|---|---|---|---|---|---|
+| 1x | - | +44% | +8% | 39% | 21% | 0.2% |
+| 0.25x | 0.5% | +28% | +12% | 12% | 0% | 0% |
+| 0.5x | 1% | +58% | +20% | 23% | 0.5% | 0% |
+| 1x | 1% | +82% | +20% | 38% | 17% | 0.5% |
+| 1x | 2% | +116% | +24% | 42% | 28% | 2% |
+| 1.5x | 4% | +172% (máximo) | - | 63% | 84% | 13% |
+| 3x | 7% | +68% | - | 90% | 100% | 20% (máximo) |
+
+- Subir el riesgo deja de ayudar: pasada la mezcla 1.5x / 4%, la mediana baja.
+- Una mediana de +1000% pide un Sharpe de 2.19 con el apalancamiento óptimo; los dos bots juntos dan 1.40.
+- Las reglas de Hydra se ajustaron con estos mismos años; por eso importa la columna de media ventaja.
+- Sumar a las ganadoras en la ruptura sube la ganancia y el riesgo casi igual (Sharpe 1.04 a 1.19 en 2015-2022, pero
+  1.03 a 1.00 en 2023-2026): no se adopta.
+- Hydra en vivo: +46% en 65 días, con caída máxima de 17.6% (5,440 a 4,480, 1 al 9 de noviembre). En el backtest, 12%
+  de las ventanas de ese largo ganan 46% o más; la mediana gana 2% y 46% pierden.
+- No modela márgenes, saltos de precio ni liquidación del bróker, que empeoran los casos de más riesgo.
+
 ## Límites
 - La ventaja depende de la ejecución a las 9:35, el momento más movido. El spread real de esa hora no está medido.
 - El scalper ya había probado otras rupturas en US100 2021-2026, así que ese tramo no es del todo virgen.
