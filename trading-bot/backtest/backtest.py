@@ -50,6 +50,8 @@ def indicators(df):
     df["ex_lo"] = df.l.rolling(20).min().shift()
     df["sma200"] = df.c.rolling(200).mean()
     df["sma5"] = df.c.rolling(5).mean()
+    for n in (3, 10):
+        df[f"sma{n}"] = df.c.rolling(n).mean()
     df["ema50"] = df.c.ewm(span=50, adjust=False).mean()
     df["ema200"] = df.c.ewm(span=200, adjust=False).mean()
     df["rsi2"] = rsi(df.c, 2)
@@ -105,13 +107,15 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
       giveback      (R, f): ya habiendo ido R a favor, cierra si devuelve la fracción f de la mayor ganancia
       vol_target    (objetivo anual, mín, máx): multiplica el riesgo por objetivo / volatilidad de la cuenta (60 días)
       learn_cfg     (ventana, mínimo de trades): parámetros del aprendizaje (por defecto 30, 8)
+      mr_exit       (máx_días, media): la RSI(2) sale al cerrar sobre la media de N días (3, 5 o 10) o tras máx_días
       notional_cap  {"riesgo": x, "crypto": y}: tamaño total máximo (nocional) en índices+petróleo y en cripto, en
                     veces el capital; las entradas y pirámides se recortan para caber
     Siempre mide el estrés: la mayor pérdida (fracción del capital) si los índices y el petróleo saltaran −20% en
     contra y la cripto −30% en contra de golpe, sin stops (queda en curva.attrs["stress_max"]).
     """
     o = dict(heat_current=False, breakeven_R=None, partial_R=None, pyramid=None, rs_filter=False, theme_cap=None,
-             fin_rate=0.0, tight_trail=None, take_R=None, giveback=None, vol_target=None, learn_cfg=None, notional_cap=None)
+             fin_rate=0.0, tight_trail=None, take_R=None, giveback=None, vol_target=None, learn_cfg=None, notional_cap=None,
+             mr_exit=(10, 5))
     usd_base = {"USDJPYX", "USDCADX"}
 
     def theme(sym, d):
@@ -184,7 +188,7 @@ def run(data, risk=0.01, start_eq=5000.0, learn=True, max_heat=0.06, dd_brake=0.
                     p["stop"] = max(p["stop"], p["entry"]) if p["dir"] == 1 else min(p["stop"], p["entry"])
             if exit_px is None:
                 # salidas al cierre
-                if st == "meanrev" and (r.c > r.sma5 or p["bars"] >= 10): exit_px = r.c
+                if st == "meanrev" and (r.c > getattr(r, f"sma{o['mr_exit'][1]}") or p["bars"] >= o["mr_exit"][0]): exit_px = r.c
                 elif st == "donchian" and ((p["dir"] == 1 and r.c < r.ex_lo) or (p["dir"] == -1 and r.c > r.ex_hi)): exit_px = r.c
                 elif st == "tsmom" and ((p["dir"] == 1 and r.mom <= 0) or (p["dir"] == -1 and r.mom >= 0)): exit_px = r.c
                 else:  # trailing stop por ATR (sólo a favor)

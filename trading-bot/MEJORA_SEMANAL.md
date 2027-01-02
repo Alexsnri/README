@@ -54,12 +54,9 @@ por operación, estado en un repositorio privado y API key nueva. Empezar en mod
 
 - **Ingeniería:** registrar el precio real de cierre de los stops y el swap por posición (verificar campos de
   `/history/transactions` y `/history/activity` con una corrida en simulación antes de usarlos).
-- **Protección contra huecos de precio (crash de un día):** el riesgo de 3%/35% supone que los stops se ejecutan;
-  en un hueco de índices (fin de semana o noche) o de BTC, la pérdida depende del nocional, no del stop. Probar un
-  tope de nocional por tema "riesgo" y cripto (p. ej. 1-2x el capital) con huecos simulados en el backtest (1987: −20%
-  en un día; mar-2020: −12%), y medir cuánto rendimiento cuesta.
-- Salida de la estrategia RSI(2): máximo de días y salida sobre la SMA5.
 - Semáforo de "listo para dinero real" en `STATUS.md`.
+- Stops garantizados de Capital.com en índices y cripto: confirmar su costo en la cuenta y, si es bajo, probar
+  si pueden sustituir al tope de tamaño 4x/1x y recuperar rendimiento.
 
 ## Bitácora (todo lo probado)
 
@@ -83,3 +80,4 @@ por operación, estado en un repositorio privado y API key nueva. Empezar en mod
 | 19-dic-2026 | Publicación de equity.json: GitHub disparaba el horario cada 4-6 h | Cada corrida ahora lanza la siguiente | Arreglado |
 | 26-dic-2026 | Tope de nocional en índices+petróleo y cripto (protección contra saltos) | Actual: en su peor momento llega a ~10x el capital en índices/cripto; un salto de −10% costaría hasta 120% de la cuenta. Tope 3x/1x: −10% costaría hasta 49%, pero el rendimiento baja de 54.6% a 42.3% (con 1% de swap) y la caída típica mejora de −61% a −55% | **Sí, 4x/1x** (el dueño lo eligió el 29-dic) |
 | 29-dic-2026 | Lote a pedido del dueño (15 arranques, 1% swap): freno por caída 15%/30%/sin freno; aprendizaje 0.5-1.5x, 0.25-2x, 0-1.5x; pirámide cada 1.5/2.5 ATR y 2/4 unidades; tope de saltos combinado con más riesgo total o por tema | Ninguna cumple: la mejor (freno desde 30%) es más rápida sólo en 9/15 y con más caída; subir el riesgo total o por tema no compensa el costo del tope de saltos (peor Sharpe) | No; la configuración actual queda como óptimo local |
+| 2-ene-2027 | Salida de la RSI(2) (hoy: cierre sobre la SMA5 o 10 días): máximo 5/7/15/20 días; media de 3 o 10 días; 15 días + media de 10 | Base con datos frescos y tope 4x/1x: 46.4% / peor 28.0% / caída 57.6%. La mejor (7 días) es más rápida en 11/15 pero con rendimiento mediano menor (45.9%) y no mejora la primera mitad; las medias de 3/10 bajan la caída (~55%) pero ganan menos | No; la salida actual se queda |
